@@ -22,41 +22,29 @@ namespace sqlite_web.Services
             _scopeFactory = scopeFactory;
             _errorLogger = errorLogger;
         }
+        // نگهداری تعداد اعلان‌های خوانده‌نشده جهت نمایش در هدر
+        public int UnreadCount { get; private set; }
 
-        // واکشی لیست کامل اعلانات از دیتابیس به ترتیب جدیدترین زمان ثبت و علامت‌گذاری خودکار موارد خوانده‌نشده
-        public async Task<List<AdminNotificationLog>> GetAndMarkAllAsReadAsync(int? actorAdminId = null, string? actorAdminUsername = null, string currentLanguage = "fa")
+        // رویداد اطلاع‌رسانی به هدر هنگام تغییر تعداد اعلان‌های خوانده‌نشده
+        public event Action? OnUnreadCountChanged;
+
+        // محاسبه تعداد اعلان‌های خوانده‌نشده از دیتابیس و به‌روزرسانی شمارنده
+        public async Task<int> RefreshUnreadCountAsync()
         {
             try
             {
                 using var scope = _scopeFactory.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-                // دریافت تمام لاگ‌های ثبت‌شده از جدیدترین به قدیمی‌ترین
-                var logs = await db.AdminNotificationLogs
-                    .OrderByDescending(l => l.CreatedAt)
-                    .ToListAsync();
-
-                // شناسایی اعلان‌های خوانده‌نشده و تغییر وضعیت آن‌ها به خوانده‌شده توسط سوپر ادمین
-                var unreadLogs = logs.Where(l => !l.IsReadBySuperAdmin).ToList();
-                if (unreadLogs.Any())
-                {
-                    foreach (var item in unreadLogs)
-                    {
-                        item.IsReadBySuperAdmin = true;
-                    }
-                    await db.SaveChangesAsync();
-                }
-
-                return logs;
+                UnreadCount = await db.AdminNotificationLogs.CountAsync(l => !l.IsReadBySuperAdmin);
+                OnUnreadCountChanged?.Invoke();
+                return UnreadCount;
             }
-            catch (Exception ex)
+            catch
             {
-                // ثبت جزئیات خطای فنی در جدول اعلانات سرور
-                await _errorLogger.LogBackendErrorAsync("NotificationLogService.GetAndMarkAllAsReadAsync", ex, actorAdminId, actorAdminUsername ?? "System", null, currentLanguage);
-                return new List<AdminNotificationLog>();
+                return UnreadCount;
             }
         }
-
         // افزودن یک رکورد اعلان جدید به جدول تاریخچه اعلانات سرور به صورت ایزوله
         public async Task AddLogAsync(AdminNotificationLog logEntry)
         {
@@ -114,5 +102,68 @@ namespace sqlite_web.Services
                 return false;
             }
         }
+        // واکشی تمام اعلانات از دیتابیس بدون تغییر خودکار وضعیت خوانده‌شدن هنگام ورود به صفحه
+        public async Task<List<AdminNotificationLog>> GetAllLogsAsync()
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            return await db.AdminNotificationLogs
+                .AsNoTracking()
+                .OrderByDescending(l => l.CreatedAt)
+                .ToListAsync();
+        }
+
+        // تغییر وضعیت تکی یک اعلان به خوانده‌شده در دیتابیس هنگام دیده شدن در اسکرول
+        public async Task<bool> MarkSingleAsReadAsync(int logId)
+        {
+            try
+            {
+                using var scope = _scopeFactory.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+                var item = await db.AdminNotificationLogs.FirstOrDefaultAsync(l => l.Id == logId);
+                if (item == null || item.IsReadBySuperAdmin) return false;
+
+                item.IsReadBySuperAdmin = true;
+                await db.SaveChangesAsync();
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        // انتقال ۵۰ اعلان خوانده‌نشده جدید به وضعیت خوانده‌شده در دیتابیس
+        public async Task<List<int>> MarkTop50AsReadAsync()
+        {
+            try
+            {
+                using var scope = _scopeFactory.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+                var top50 = await db.AdminNotificationLogs
+                    .Where(l => !l.IsReadBySuperAdmin)
+                    .OrderByDescending(l => l.CreatedAt)
+                    .Take(50)
+                    .ToListAsync();
+
+                if (!top50.Any()) return new List<int>();
+
+                foreach (var item in top50)
+                {
+                    item.IsReadBySuperAdmin = true;
+                }
+
+                await db.SaveChangesAsync();
+                return top50.Select(x => x.Id).ToList();
+            }
+            catch
+            {
+                return new List<int>();
+            }
+        }
+
     }
 }

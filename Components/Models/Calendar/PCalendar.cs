@@ -233,7 +233,7 @@ namespace sqlite_web.Components.Models.Calendar
                 { "PCal_AdminPanel_DelAttMsg", new Dictionary<string, string> { { "fa", "آیا از حذف کامل این رکورد تردد کاری پرسنل در تاریخ {0} مطمئن هستید؟" }, { "en", "Are you sure you want to delete this attendance record on {0}?" }, { "tr", "{0} tarihindeki bu çalışma geçiş kaydını silmek istediğinizden emin misiniz?" }, { "ar", "هل أنت متأكد من حذف سجل حضور الموظف بتاريخ {0}؟" } } },
                 { "PCal_AdminPanel_DelAttSubMsg", new Dictionary<string, string> { { "fa", "توجه: با تایید نهایی، این ساعت ورود و خروج خاص به طور کامل پاک شده و در محاسبات این ماه لحاظ نخواهد شد." }, { "en", "Note: Once confirmed, this clock-in/out record will be deleted and excluded from monthly calculations." }, { "tr", "Not: Onaylandığında bu giriş-çıkış kaydı silinecek ve aylık hesaplamalara dahil edilmeyecektir." }, { "ar", "تنبيه: بتأكيد الحذف، سيتم مسح هذا السجل واستبعاده من حسابات هذا الشهر." } } },
                 { "PCal_AdminPanel_DeleteError", new Dictionary<string, string> { { "fa", "خطا در حذف: {0}" }, { "en", "Error during deletion: {0}" }, { "tr", "Silme işlemi sırasında hata: {0}" }, { "ar", "خطأ أثناء الحذف: {0}" } } },
-                                { "PCal_AdminPanel_NoPermissionTitle", new Dictionary<string, string> { { "fa", "شما مجوز ندارید" }, { "en", "Permission denied" }, { "tr", "Yetkiniz yok" }, { "ar", "ليس لديك صلاحية" } } },
+                { "PCal_AdminPanel_NoPermissionTitle", new Dictionary<string, string> { { "fa", "شما مجوز ندارید" }, { "en", "Permission denied" }, { "tr", "Yetkiniz yok" }, { "ar", "ليس لديك صلاحية" } } },
                 { "PCal_AdminPanel_SessionExpired", new Dictionary<string, string> { { "fa", "سشن شما منقضی شده یا دسترسی ندارید. در حال انتقال به صفحه ورود..." }, { "en", "Your session has expired or access is denied. Redirecting to login..." }, { "tr", "Oturumunuz sona erdi veya erişiminiz yok. Giriş sayfasına yönlendiriliyorsunuz..." }, { "ar", "انتهت صلاحية الجلسة أو لا تملك صلاحية الوصول. جاري التحويل لصفحة الدخول..." } } },
                 { "PCal_AdminPanel_NoEmployeesFound", new Dictionary<string, string> { { "fa", "هیچ رکوردی در جدول کارمندان وجود ندارد." }, { "en", "No records found in the employees table." }, { "tr", "Personel tablosunda kayıt bulunamadı." }, { "ar", "لا توجد أي سجلات في جدول الموظفين." } } },
                 { "PCal_AdminPanel_SelectMonthLabel", new Dictionary<string, string> { { "fa", "انتخاب ماه کارکرد:" }, { "en", "Select Working Month:" }, { "tr", "Çalışma Ayını Seçin:" }, { "ar", "اختر شهر العمل:" } } },
@@ -297,6 +297,12 @@ namespace sqlite_web.Components.Models.Calendar
                 { "PCal_Notif_FilterTimeRange", new Dictionary<string, string> { { "fa", "بازه ساعتی" }, { "en", "Time Range" }, { "tr", "Saat Aralığı" }, { "ar", "النطاق الزمني" } } },
                 { "PCal_Notif_ClearConfirmMsg", new Dictionary<string, string> { { "fa", "آیا از حذف کامل تمام سوابق و تاریخچه اعلانات سیستم مطمئن هستید؟" }, { "en", "Are you sure you want to permanently delete all notification logs?" }, { "tr", "Tüm sistem bildirim geçmişini kalıcı olarak silmek istediğinizden emin misiniz?" }, { "ar", "هل أنت متأكد من الحذف النهائي لجميع سجلات الإشعارات؟" } } },
                 { "PCal_Notif_ClearConfirmSub", new Dictionary<string, string> { { "fa", "توجه: پس از پاکسازی، امکان بازیابی گزارش‌های ثبت‌شده وجود نخواهد داشت." }, { "en", "Note: Once cleared, recorded logs cannot be recovered." }, { "tr", "Not: Temizlendikten sonra kayıtlı günlükler geri getirilemez." }, { "ar", "تنبيه: بعد المسح، لا يمكن استعادة التقارير المسجلة." } } },
+                // کلیدهای بخش‌بندی اعلانات جدید (خوانده‌نشده) و آرشیو اعلانات خوانده‌شده
+                { "PCal_Notif_UnreadSectionTitle", new Dictionary<string, string> { { "fa", "اعلانات جدید و خوانده‌نشده" }, { "en", "New & Unread Notifications" }, { "tr", "Yeni ve Okunmamış Bildirimler" }, { "ar", "الإشعارات الجديدة وغير المقروءة" } } },
+                { "PCal_Notif_ReadSectionTitle", new Dictionary<string, string> { { "fa", "آرشیو اعلانات خوانده‌شده" }, { "en", "Read Notifications Archive" }, { "tr", "Okunmuş Bildirimler Arşivi" }, { "ar", "أرشيف الإشعارات المقروءة" } } },
+                { "PCal_Notif_MoveTop50Btn", new Dictionary<string, string> { { "fa", "انتقال ۵۰ اعلان جدید به خوانده‌شده‌ها" }, { "en", "Move Top 50 New to Read" }, { "tr", "İlk 50 Yeni Bildirimi Okundu Yap" }, { "ar", "نقل أحدث ٥٠ إشعاراً إلى المقروءة" } } },
+                { "PCal_Notif_NoUnreadLogs", new Dictionary<string, string> { { "fa", "هیچ اعلان خوانده‌نشده‌ای وجود ندارد." }, { "en", "No unread notifications available." }, { "tr", "Okunmamış bildirim bulunmamaktadır." }, { "ar", "لا توجد إشعارات غير مقروءة." } } },
+
                 // واحدهای زمانی ترکیبی برای برچسب زمان اعلان‌ها
                 { "PCal_Time_DayUnit", new Dictionary<string, string> { { "fa", "روز" }, { "en", "days" }, { "tr", "gün" }, { "ar", "يوم" } } },
                 { "PCal_Time_HourUnit", new Dictionary<string, string> { { "fa", "ساعت" }, { "en", "hrs" }, { "tr", "saat" }, { "ar", "ساعة" } } },
@@ -377,7 +383,17 @@ namespace sqlite_web.Components.Models.Calendar
                 { "PCal_Loc_AdminFastOutLocLog", new Dictionary<string, string> { { "fa", "خروج سریع کارمند {0} توسط ادمین از موقعیت مکانی ({1}) ثبت شد." }, { "en", "Quick clock-out for {0} recorded by admin from location ({1})." }, { "tr", "{0} için yönetici hızlı çıkışı ({1}) konumundan kaydedildi." }, { "ar", "تم تسجيل الخروج السريع للموظف {0} بواسطة المدير من الموقع ({1})." } } },
                 { "PCal_ManageAdmins_PermViewMap", new Dictionary<string, string> { { "fa", "مشاهده نقشه تردد پرسنل" }, { "en", "View Personnel Location Map" }, { "tr", "Personel Konum Haritasını Görüntüle" }, { "ar", "عرض خريطة مواقع الموظفين" } } },
                 { "PCal_ManageAdmins_PermManageLocs", new Dictionary<string, string> { { "fa", "مدیریت مکان‌ها و دسته‌بندی‌ها" }, { "en", "Manage Locations & Categories" }, { "tr", "Konumları ve Kategorileri Yönet" }, { "ar", "إدارة المواقع والفئات" } } },
-
+                // کلیدهای آپلود تصویر ادمین و ماژول نمایش پروفایل جامع (ProfileModal)
+                { "PCal_AdminModal_ImageSizeError", new Dictionary<string, string> { { "fa", "حجم فایل تصویر نباید بیشتر از ۲۰۰ مگابایت باشد." }, { "en", "Image file size must not exceed 200 MB." }, { "tr", "Resim dosyası boyutu 200 MB'ı geçmemelidir." }, { "ar", "يجب ألا يتجاوز حجم ملف الصورة ٢٠٠ ميجابايت." } } },
+                { "PCal_Profile_AdminModalTitle", new Dictionary<string, string> { { "fa", "پروفایل و پرونده مدیر سیستم" }, { "en", "System Admin Profile" }, { "tr", "Sistem Yöneticisi Profili" }, { "ar", "ملف مدير النظام" } } },
+                { "PCal_Profile_EmpModalTitle", new Dictionary<string, string> { { "fa", "پرونده و پروفایل پرسنل" }, { "en", "Personnel Profile" }, { "tr", "Personel Profili" }, { "ar", "ملف الموظف" } } },
+                { "PCal_Profile_RegisteredAtLabel", new Dictionary<string, string> { { "fa", "تاریخ و روز ثبت‌نام:" }, { "en", "Registration Date & Day:" }, { "tr", "Kayıt Tarihi ve Günü:" }, { "ar", "تاريخ ويوم التسجيل:" } } },
+                { "PCal_Profile_RegisteredByLabel", new Dictionary<string, string> { { "fa", "ثبت‌نام شده توسط:" }, { "en", "Registered By:" }, { "tr", "Kaydeden Yönetici:" }, { "ar", "تم التسجيل بواسطة:" } } },
+                { "PCal_Profile_SystemInitialLabel", new Dictionary<string, string> { { "fa", "هسته اولیه سیستم" }, { "en", "System Core" }, { "tr", "Sistem Çekirdeği" }, { "ar", "نواة النظام" } } },
+                { "PCal_Profile_NotFoundError", new Dictionary<string, string> { { "fa", "⚠️ اطلاعات این کاربر یافت نشد یا از سیستم حذف شده است." }, { "en", "⚠️ User record not found or has been deleted." }, { "tr", "⚠️ Kullanıcı kaydı bulunamadı veya silinmiş." }, { "ar", "⚠️ لم يتم العثور على سجل هذا المستخدم أو تم حذفه." } } },
+                { "PCal_Profile_NoViewPermission", new Dictionary<string, string> { { "fa", "⛔ حساب کاربری شما مجوز مشاهده جزئیات پروفایل را ندارد." }, { "en", "⛔ Your account does not have permission to view profile details." }, { "tr", "⛔ Hesabınızın profil detaylarını görüntüleme yetkisi yok." }, { "ar", "⛔ حسابك لا يملك صلاحية عرض تفاصيل الملف الشخصي." } } },
+                { "PCal_Profile_ViewAdminLog", new Dictionary<string, string> { { "fa", "مدیر {0} پرونده و پروفایل مدیر {1} را مشاهده کرد." }, { "en", "Admin {0} viewed admin {1} profile." }, { "tr", "Yönetici {0}, {1} yöneticisinin profilini görüntüledi." }, { "ar", "قام المدير {0} بعرض ملف المدير {1}." } } },
+                { "PCal_Profile_ViewEmpLog", new Dictionary<string, string> { { "fa", "مدیر {0} پرونده و پروفایل پرسنلی کارمند {1} را مشاهده کرد." }, { "en", "Admin {0} viewed employee {1} profile." }, { "tr", "Yönetici {0}, {1} adlı personelin profilini görüntüledi." }, { "ar", "قام المدير {0} بعرض ملف الموظف {1}." } } },
             };
 
             if (translations.ContainsKey(key) && translations[key].ContainsKey(CurrentLanguage))
@@ -385,10 +401,11 @@ namespace sqlite_web.Components.Models.Calendar
 
             return key;
         }
-        // تبدیل تاریخ میلادی دیتابیس به رشته تاریخ شمسی، قمری یا میلادی بر اساس تنظیمات فعال
+        // تبدیل تاریخ میلادی دیتابیس به رشته تاریخ شمسی، قمری یا میلادی بر اساس تنظیمات فعال محافظت در برابر تاریخ‌های تهی یا 0001/01/01      
         public string GetDynamicFormattedDate(DateTime? dateTime)
         {
-            if (!dateTime.HasValue) return "-";
+            // جلوگیری از خطای تقویم در صورت تهی بودن تاریخ یا ثبت تاریخ پیش‌فرض 0001/01/01
+            if (!dateTime.HasValue || dateTime.Value.Year < 1000) return "-";
             DateTime date = dateTime.Value;
 
             if (CalendarType == "Persian")
@@ -404,10 +421,13 @@ namespace sqlite_web.Components.Models.Calendar
             return date.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture);
         }
 
+        // استخراج نام روز هفته بر اساس زبان فعال با محافظت در برابر تاریخ‌های نامعتبر یا پیش‌فرض دیتابیس
         public string GetDynamicDayName(DateTime? dateTime)
         {
-            if (!dateTime.HasValue) return "";
+            // جلوگیری از پردازش تاریخ‌های پیش‌فرض 0001/01/01
+            if (!dateTime.HasValue || dateTime.Value.Year < 1000) return "";
             DayOfWeek day = dateTime.Value.DayOfWeek;
+
 
             if (CurrentLanguage == "fa")
             {

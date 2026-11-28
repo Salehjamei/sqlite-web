@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using sqlite_web.Components.Models;
 using sqlite_web.Services;
 using System;
@@ -14,6 +15,9 @@ namespace sqlite_web.Components.Pages.Admin
         [Inject] public AdminStateService AdminState { get; set; } = default!;
         // تزریق سرویس ایزوله مدیریت تاریخچه اعلانات سرور
         [Inject] public NotificationLogService NotifLogSvc { get; set; } = default!;
+        // تزریق سرویس جاوااسکریپت مرورگر جهت اتصال ناظر اسکرول ردیف‌های اعلان
+        [Inject] public IJSRuntime JSRuntime { get; set; } = default!;
+
         // لیست کل لاگ‌های واکشی شده از دیتابیس
         protected List<AdminNotificationLog> allLogs = new();
 
@@ -35,6 +39,55 @@ namespace sqlite_web.Components.Pages.Admin
         protected string logProfileType { get; set; } = "Employee";
         protected int? logProfileTargetId { get; set; }
         protected string? logProfileTargetUsername { get; set; }
+        // نگهداری شناسه‌هایی که در همین نشست با اسکرول دیده شده‌اند (جهت کمرنگ شدن بدون جابه‌جایی تا رفرش بعدی)
+        protected HashSet<int> SeenInCurrentSessionIds { get; set; } = new();
+
+        // لیست اعلانات جدید (شامل مواردی که در دیتابیس خوانده‌نشده بوده‌اند)
+        protected IEnumerable<AdminNotificationLog> UnreadSectionLogs =>
+            FilteredLogs.Where(l => !l.IsReadBySuperAdmin || SeenInCurrentSessionIds.Contains(l.Id))
+                        .OrderByDescending(l => l.CreatedAt);
+
+        // لیست آرشیو اعلانات خوانده‌شده قبلی (مرتب‌شده بر اساس تاریخ)
+        protected IEnumerable<AdminNotificationLog> ReadArchiveLogs =>
+            FilteredLogs.Where(l => l.IsReadBySuperAdmin && !SeenInCurrentSessionIds.Contains(l.Id))
+                        .OrderByDescending(l => l.CreatedAt);
+
+        // فراخوانی از جاوااسکریپت هنگام دیده شدن یک ردیف با اسکرول: ثبت در سرور و کمرنگ کردن ردیف در جدول بالایی
+        [JSInvokable]
+        public async Task OnNotificationRowSeen(int logId)
+        {
+            if (SeenInCurrentSessionIds.Contains(logId)) return;
+
+            bool updated = await NotifLogSvc.MarkSingleAsReadAsync(logId);
+            if (updated)
+            {
+                SeenInCurrentSessionIds.Add(logId);
+                var item = allLogs.FirstOrDefault(l => l.Id == logId);
+                if (item != null) item.IsReadBySuperAdmin = true;
+
+                // به‌روزرسانی شمارنده اعلان‌های خوانده‌نشده در سرویس لاگ‌ها
+                await NotifLogSvc.RefreshUnreadCountAsync();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+
+        // انتقال دستی ۵۰ اعلان جدید به جدول اصلی خوانده‌شده‌ها در پایین صفحه
+        protected async Task MoveTop50ToReadArchiveAsync()
+        {
+            var movedIds = await NotifLogSvc.MarkTop50AsReadAsync();
+            if (movedIds.Any())
+            {
+                foreach (var id in movedIds)
+                {
+                    SeenInCurrentSessionIds.Remove(id);
+                    var item = allLogs.FirstOrDefault(l => l.Id == id);
+                    if (item != null) item.IsReadBySuperAdmin = true;
+                }
+                // به‌روزرسانی شمارنده اعلان‌های خوانده‌نشده در سرویس لاگ‌ها
+                await NotifLogSvc.RefreshUnreadCountAsync();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
 
         // باز کردن پروفایل ادمین از روی ستون مدیر در جدول اعلانات
         protected void OpenAdminProfileFromLog(AdminNotificationLog log)
@@ -148,8 +201,6 @@ namespace sqlite_web.Components.Pages.Admin
             FilterTimeTo = string.Empty;
         }
 
-
-
         protected override async Task OnInitializedAsync()
         {
             AdminState.OnChange += HandleStateChanged;
@@ -159,16 +210,7 @@ namespace sqlite_web.Components.Pages.Admin
             {
                 await LoadLogsAsync();
             }
-        }
-
-        protected override async Task OnAfterRenderAsync(bool firstRender)
-        {
-            if (firstRender)
-            {
-                await SyncLanguageAsync();
-            }
-        }
-
+        }      
         private async void HandleStateChanged()
         {
             await SyncLanguageAsync();
@@ -215,15 +257,36 @@ namespace sqlite_web.Components.Pages.Admin
             }
             return log.Message;
         }
-        // واکشی لاگ‌ها از سرویس مرکزی و علامت‌گذاری خودکار موارد خوانده‌نشده
+        // نگهداری مرجع کامپوننت برای فراخوانی متد سی‌شارپ از جاوااسکریپت هنگام اسکرول
+        private DotNetObjectReference<NotificationLogs>? _dotNetRef;
+        // واکشی کل لاگ‌ها از سرویس مرکزی بدون تغییر خودکار وضعیت خوانده‌شدن هنگام ورود به صفحه
         protected async Task LoadLogsAsync()
         {
-            allLogs = await NotifLogSvc.GetAndMarkAllAsReadAsync(
-                actorAdminId: AdminState.CurrentOnlineAdmin?.Id,
-                actorAdminUsername: AdminState.adminUsername,
-                currentLanguage: CurrentLanguage
-            );
+            SeenInCurrentSessionIds.Clear();
+            allLogs = await NotifLogSvc.GetAllLogsAsync();
+            await NotifLogSvc.RefreshUnreadCountAsync();
         }
+
+
+        // اتصال ناظر اسکرول مرورگر به ردیف‌های اعلان خوانده‌نشده پس از رندر صفحه
+        protected override async Task OnAfterRenderAsync(bool firstRender)
+        {
+            if (firstRender)
+            {
+                _dotNetRef = DotNetObjectReference.Create(this);
+                await SyncLanguageAsync();
+            }
+
+            if (_dotNetRef != null && UnreadSectionLogs.Any())
+            {
+                try
+                {
+                    await JSRuntime.InvokeVoidAsync("observeUnreadNotifications", _dotNetRef);
+                }
+                catch { }
+            }
+        }
+
 
         // حذف تکی یک رکورد لاگ از طریق سرویس مرکزی اعلانات
         protected async Task DeleteSingleLogAsync(int id)
@@ -268,6 +331,7 @@ namespace sqlite_web.Components.Pages.Admin
         public void Dispose()
         {
             AdminState.OnChange -= HandleStateChanged;
+            _dotNetRef?.Dispose();
         }
         // پرچم کنترل وضعیت نمایش مودال نقشه موقعیت جغرافیایی در صفحه تاریخچه اعلانات
         protected bool showLogMapModal { get; set; } = false;

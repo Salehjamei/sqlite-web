@@ -4,11 +4,13 @@ using sqlite_web.Components.Models.Admin;
 using sqlite_web.Components.Models.Calendar;
 using sqlite_web.Services;
 using System;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 
 namespace sqlite_web.Components.Modules
 {
-    // ماژول مستقل و چندمنظوره نمایش پروفایل جامع مدیران سیستم و پرسنل با بررسی زنده بودن رکورد و کنترل دسترسی
+    // ماژول مستقل نمایش پروفایل جامع مدیران و پرسنل همراه با ثبت رویداد بازدید و ثبت خطاها در تاریخچه اعلانات
     public partial class ProfileModal : ComponentBase
     {
         // تزریق سرویس وضعیت و مدیریت مدیران جهت واکشی اطلاعات ادمین‌ها و بررسی مجوز بیننده
@@ -17,8 +19,11 @@ namespace sqlite_web.Components.Modules
         // تزریق سرویس پرسنل جهت واکشی اطلاعات زنده کارمند و قالب‌بندی دسته‌بندی سه‌سطحی
         [Inject] public PersonnelService PersonnelSvc { get; set; } = default!;
 
-        // تزریق سرویس ثبت خطاهای سیستمی جهت ثبت خطاهای احتمالی هنگام بارگذاری پروفایل
+        // تزریق سرویس ثبت خطاهای سیستمی جهت ثبت جزئیات خطاهای احتمالی در جدول اعلانات سرور
         [Inject] public SystemErrorLoggerService ErrorLogger { get; set; } = default!;
+
+        // تزریق سرویس ایزوله اعلانات جهت ثبت رویداد مشاهده پروفایل کارمندان و مدیران در سرور
+        [Inject] public NotificationLogService NotifLogSvc { get; set; } = default!;
 
         // پارامتر کنترل باز یا بسته بودن پنجره مودال پروفایل به صورت دوطرفه
         [Parameter] public bool Show { get; set; } = false;
@@ -69,7 +74,7 @@ namespace sqlite_web.Components.Modules
             await LoadProfileDataAsync();
         }
 
-        // واکشی ایمن و بررسی سطح دسترسی بیننده و وجود رکورد در دیتابیس
+        // واکشی ایمن اطلاعات پروفایل، بررسی سطح دسترسی بیننده و ثبت رویداد مشاهده در تاریخچه اعلانات
         private async Task LoadProfileDataAsync()
         {
             IsLoading = true;
@@ -132,6 +137,9 @@ namespace sqlite_web.Components.Modules
                         // نمایش عنوان «هسته اولیه سیستم» برای سوپر ادمین اول که هنگام نصب ساخته شده است
                         RegisteredByAdminName = CalendarManager.Translate("PCal_Profile_SystemInitialLabel");
                     }
+
+                    // ثبت رویداد مشاهده پروفایل مدیر در تاریخچه اعلانات سرور
+                    await RecordProfileViewLogAsync(viewer, isTargetAdmin: true);
                 }
                 // حالت دوم: بارگذاری پروفایل یک کارمند (پرسنل)
                 else
@@ -164,17 +172,89 @@ namespace sqlite_web.Components.Modules
                     {
                         RegisteredByAdminName = "-";
                     }
+
+                    // ثبت رویداد مشاهده پروفایل کارمند در تاریخچه اعلانات سرور
+                    await RecordProfileViewLogAsync(viewer!, isTargetAdmin: false);
                 }
             }
             catch (Exception ex)
             {
-                // ثبت جزئیات خطای فنی در لاگر مرکزی سوپر ادمین
-                await ErrorLogger.LogBackendErrorAsync("ProfileModal.LoadProfileDataAsync", ex, AdminState.CurrentOnlineAdmin?.Id, AdminState.adminUsername, null, CurrentLanguage);
-                ErrorMessage = CalendarManager.Translate("PCal_Profile_NotFoundError");
+                // ثبت جزئیات دقیق خطای فنی رخ‌داده در جدول اعلانات سرور جهت نمایش در صفحه اعلانات
+                await ErrorLogger.LogBackendErrorAsync(
+                    sourceLocation: $"ProfileModal.LoadProfileDataAsync({TargetType}:{TargetId ?? 0}:{TargetUsername})",
+                    ex: ex,
+                    actorAdminId: AdminState.CurrentOnlineAdmin?.Id,
+                    actorAdminUsername: AdminState.adminUsername,
+                    targetEmp: LoadedEmployee,
+                    currentLanguage: CurrentLanguage
+                );
+
+                // نمایش متن خطای فنی به جای بستن یا کرش کردن صفحه
+                ErrorMessage = $"⚠️ {ex.InnerException?.Message ?? ex.Message}";
             }
             finally
             {
                 IsLoading = false;
+            }
+        }
+        // ثبت رویداد مشاهده پروفایل مدیر یا کارمند در جدول تاریخچه اعلانات سرور به صورت ایزوله
+        private async Task RecordProfileViewLogAsync(AdminUser viewer, bool isTargetAdmin)
+        {
+            var now = DateTime.Now;
+            string actorName = viewer.Username;
+            string coloredActor = $"<span style='color: #dc3545; font-weight: 900;'>«{actorName}»</span>";
+            var pCal = new PCalendar { CurrentLanguage = "fa" };
+
+            if (isTargetAdmin && LoadedAdmin != null)
+            {
+                // ساخت پیام و آرگومان‌های چندزبانه مشاهده پروفایل مدیر
+                string coloredTarget = $"<span style='color: #0d6efd; font-weight: 900;'>«{LoadedAdmin.Username}»</span>";
+                var args = new object[] { coloredActor, coloredTarget };
+                string cleanMsg = Regex.Replace(string.Format(pCal.Translate("PCal_Profile_ViewAdminLog"), args), "<.*?>", string.Empty);
+
+                await NotifLogSvc.AddLogAsync(new AdminNotificationLog
+                {
+                    Category = "Security",
+                    SubCategory = "ProfileView",
+                    MessageKey = "PCal_Profile_ViewAdminLog",
+                    MessageArgs = JsonSerializer.Serialize(args),
+                    Message = cleanMsg,
+                    NotificationType = "Info",
+                    CreatedAt = now,
+                    CreatedDate = now.ToString("yyyy-MM-dd"),
+                    CreatedTime = now.ToString("HH:mm:ss"),
+                    AdminId = viewer.Id,
+                    AdminUsername = actorName,
+                    EmployeeFullName = "-",
+                    EmployeePersonnelCode = "-",
+                    EmployeePhone = "-"
+                });
+            }
+            else if (!isTargetAdmin && LoadedEmployee != null)
+            {
+                // ساخت پیام و آرگومان‌های چندزبانه مشاهده پروفایل کارمند
+                string coloredEmp = $"<span style='color: #0d6efd; font-weight: 900;'>«{LoadedEmployee.FullName}»</span>";
+                var args = new object[] { coloredActor, coloredEmp };
+                string cleanMsg = Regex.Replace(string.Format(pCal.Translate("PCal_Profile_ViewEmpLog"), args), "<.*?>", string.Empty);
+
+                await NotifLogSvc.AddLogAsync(new AdminNotificationLog
+                {
+                    Category = "AdminPanel",
+                    SubCategory = "ProfileView",
+                    MessageKey = "PCal_Profile_ViewEmpLog",
+                    MessageArgs = JsonSerializer.Serialize(args),
+                    Message = cleanMsg,
+                    NotificationType = "Info",
+                    CreatedAt = now,
+                    CreatedDate = now.ToString("yyyy-MM-dd"),
+                    CreatedTime = now.ToString("HH:mm:ss"),
+                    AdminId = viewer.Id,
+                    AdminUsername = actorName,
+                    EmployeeId = LoadedEmployee.Id,
+                    EmployeeFullName = LoadedEmployee.FullName,
+                    EmployeePersonnelCode = LoadedEmployee.PersonnelCode,
+                    EmployeePhone = LoadedEmployee.Phone ?? "-"
+                });
             }
         }
 

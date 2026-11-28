@@ -45,8 +45,9 @@
                 @* بخش اول: نمایش پروفایل جامع مدیر سیستم (AdminUser) *@
                 else if (TargetType == "Admin" && LoadedAdmin != null)
                 {
-                    @* هدر تصویری و مشخصات هویتی مدیر *@
+                    @* هدر تصویری و مشخصات هویتی مدیر سیستم در مودال پروفایل *@
                     <div class="d-flex flex-column align-items-center text-center mb-3 pb-3 border-bottom">
+                        @* قاب مربع‌شکل نمایش تصویر پروفایل مدیر یا آیکون پیش‌فرض متناسب با نقش او *@
                         <div style="width: 86px; height: 86px; border-radius: 14px; overflow: hidden; border: 2px solid #dee2e6; background-color: #f8f9fa; display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 10px rgba(0,0,0,0.1);">
                             @if (!string.IsNullOrEmpty(LoadedAdmin.ImagePath))
                             {
@@ -58,21 +59,23 @@
                             }
                         </div>
 
+                        @* نمایش نام کاربری مدیر *@
                         <h5 class="fw-bold text-dark mt-2 mb-1" style="font-size: 16px;">@LoadedAdmin.Username</h5>
 
+                        @* نمایش نشان‌های سطح دسترسی (سوپر ادمین / مدیر محدود) و وضعیت حساب (فعال / مسدود) *@
                         <div class="d-flex flex-wrap justify-content-center gap-1">
                             @if (LoadedAdmin.IsSuperAdmin)
                             {
-                                <span class="badge bg-warning text-dark fw-bold" style="font-size: 10.5px;">👑 @CalendarManager.Translate("PCal_ManageAdmins_BadgeSuperAdmin")</span>
+                                <span class="badge bg-warning text-dark fw-bold" style="font-size: 10.5px;">👑 @CalendarManager.Translate("RoleSuperAdmin")</span>
                             }
                             else
                             {
-                                <span class="badge bg-info text-dark fw-bold" style="font-size: 10.5px;">🛡️ @CalendarManager.Translate("PCal_ManageAdmins_BadgeNormalAdmin")</span>
+                                <span class="badge bg-info text-dark fw-bold" style="font-size: 10.5px;">🛡️ @CalendarManager.Translate("RoleLimitedAdmin")</span>
                             }
 
                             @if (LoadedAdmin.IsFrozen)
                             {
-                                <span class="badge bg-danger" style="font-size: 10.5px;">❄️ @CalendarManager.Translate("PCal_ManageAdmins_StatusFrozen")</span>
+                                <span class="badge bg-danger" style="font-size: 10.5px;">❄️ @CalendarManager.Translate("StatusInactive")</span>
                             }
                             else
                             {
@@ -81,31 +84,44 @@
                         </div>
                     </div>
 
-                    @* جدول جزئیات ثبت‌نام و اطلاعات ثبت‌شده در جدول Admins *@
+
+                    @* جدول جزئیات ثبت‌نام و وضعیت نشست ثبت‌شده در جدول Admins *@
                     <div class="table-responsive mb-3">
                         <table class="table table-bordered table-sm m-0" style="font-size: 11.5px;">
                             <tbody>
+                                @* ردیف روز هفته، تاریخ و ساعت ثبت‌نام مدیر در سیستم (با محافظت برای حساب‌های قدیمی با تاریخ پیش‌فرض) *@
                                 <tr>
                                     <th class="bg-light text-muted" style="width: 42%;">@CalendarManager.Translate("PCal_Profile_RegisteredAtLabel")</th>
                                     <td class="fw-bold text-dark">
-                                        @CalendarManager.GetDynamicDayName(LoadedAdmin.CreatedAt) - @CalendarManager.GetDynamicFormattedDate(LoadedAdmin.CreatedAt)
-                                        <span class="text-muted font-monospace ms-1">(@LoadedAdmin.CreatedAt.ToString("HH:mm"))</span>
+                                        @if (LoadedAdmin.CreatedAt.Year > 1000)
+                                        {
+                                            <span>@CalendarManager.GetDynamicDayName(LoadedAdmin.CreatedAt) - @CalendarManager.GetDynamicFormattedDate(LoadedAdmin.CreatedAt)</span>
+                                            <span class="text-muted font-monospace ms-1">(@LoadedAdmin.CreatedAt.ToString("HH:mm"))</span>
+                                        }
+                                        else
+                                        {
+                                            <span>-</span>
+                                        }
                                     </td>
                                 </tr>
+
+                                @* ردیف نام کاربری سوپر ادمین ثبت‌کننده یا هسته اولیه سیستم *@
                                 <tr>
                                     <th class="bg-light text-muted">@CalendarManager.Translate("PCal_Profile_RegisteredByLabel")</th>
                                     <td class="fw-bold text-primary">👤 @RegisteredByAdminName</td>
                                 </tr>
+
+                                @* ردیف وضعیت توکن و نشست عملیاتی زنده مدیر *@
                                 <tr>
-                                    <th class="bg-light text-muted">@CalendarManager.Translate("PCal_ManageAdmins_ThTokenStatus")</th>
+                                    <th class="bg-light text-muted">@CalendarManager.Translate("ThSessionStatus")</th>
                                     <td>
                                         @if (LoadedAdmin.IsTokenStopped || string.IsNullOrEmpty(LoadedAdmin.CurrentToken))
                                         {
-                                            <span class="badge bg-secondary">@CalendarManager.Translate("PCal_ManageAdmins_TokenInactive")</span>
+                                            <span class="badge bg-secondary">@CalendarManager.Translate("TokenRevoked")</span>
                                         }
                                         else
                                         {
-                                            <span class="badge bg-success">@CalendarManager.Translate("PCal_ManageAdmins_TokenActive")</span>
+                                            <span class="badge bg-success">@CalendarManager.Translate("SessionOnline")</span>
                                         }
                                     </td>
                                 </tr>
@@ -113,27 +129,47 @@
                         </table>
                     </div>
 
+
                     @* نمایش لیست کامل سطوح دسترسی و مجوزهای مدیر *@
-                    <div class="p-2.5 border rounded bg-light">
-                        <div class="fw-bold text-dark small mb-2">🔐 @CalendarManager.Translate("PCal_AdminModal_PermissionsSectionTitle")</div>
-                        <div class="d-flex flex-wrap gap-1.5">
-                            <span class="badge @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanAddEmployee ? "bg-success" : "bg-secondary opacity-50")" style="font-size: 10px;">
-                                @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanAddEmployee ? "✓" : "✕") @CalendarManager.Translate("PCal_AdminModal_CanAddLabel")
-                            </span>
-                            <span class="badge @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanEditEmployee ? "bg-success" : "bg-secondary opacity-50")" style="font-size: 10px;">
-                                @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanEditEmployee ? "✓" : "✕") @CalendarManager.Translate("PCal_AdminModal_CanEditLabel")
-                            </span>
-                            <span class="badge @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanDeleteEmployee ? "bg-success" : "bg-secondary opacity-50")" style="font-size: 10px;">
-                                @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanDeleteEmployee ? "✓" : "✕") @CalendarManager.Translate("PCal_AdminModal_CanDeleteLabel")
-                            </span>
-                            <span class="badge @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanViewLocationMap ? "bg-primary" : "bg-secondary opacity-50")" style="font-size: 10px;">
-                                @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanViewLocationMap ? "✓" : "✕") @CalendarManager.Translate("PCal_ManageAdmins_PermViewMap")
-                            </span>
-                            <span class="badge @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanManageLocations ? "bg-primary" : "bg-secondary opacity-50")" style="font-size: 10px;">
-                                @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanManageLocations ? "✓" : "✕") @CalendarManager.Translate("PCal_ManageAdmins_PermManageLocs")
-                            </span>
+                    <div class="p-3 border rounded bg-light">
+                        <div class="fw-bold text-dark small mb-2 pb-1 border-bottom">
+                            🔐 @CalendarManager.Translate("PCal_AdminModal_PermissionsSectionTitle")
+                        </div>
+
+                        <div class="d-flex flex-column gap-2">
+                            @* مجوز افزودن پرسنل جدید *@
+                            <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanAddEmployee ? "bg-success text-white" : "bg-secondary text-white opacity-50")" style="font-size: 11px;">
+                                <span>@CalendarManager.Translate("PCal_AdminModal_CanAddLabel")</span>
+                                <span class="fw-bold">@(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanAddEmployee ? "✓" : "✕")</span>
+                            </div>
+
+                            @* مجوز ویرایش مشخصات و تردد پرسنل *@
+                            <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanEditEmployee ? "bg-success text-white" : "bg-secondary text-white opacity-50")" style="font-size: 11px;">
+                                <span>@CalendarManager.Translate("PCal_AdminModal_CanEditLabel")</span>
+                                <span class="fw-bold">@(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanEditEmployee ? "✓" : "✕")</span>
+                            </div>
+
+                            @* مجوز حذف پرونده پرسنل و سوابق تردد *@
+                            <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanDeleteEmployee ? "bg-success text-white" : "bg-secondary text-white opacity-50")" style="font-size: 11px;">
+                                <span>@CalendarManager.Translate("PCal_AdminModal_CanDeleteLabel")</span>
+                                <span class="fw-bold">@(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanDeleteEmployee ? "✓" : "✕")</span>
+                            </div>
+
+                            @* مجوز مشاهده موقعیت تردد پرسنل روی نقشه *@
+                            <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanViewLocationMap ? "bg-primary text-white" : "bg-secondary text-white opacity-50")" style="font-size: 11px;">
+                                <span>@CalendarManager.Translate("PCal_ManageAdmins_PermViewMap")</span>
+                                <span class="fw-bold">@(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanViewLocationMap ? "✓" : "✕")</span>
+                            </div>
+
+                            @* مجوز مدیریت مکان‌ها و دسته‌بندی پرسنل *@
+                            <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanManageLocations ? "bg-primary text-white" : "bg-secondary text-white opacity-50")" style="font-size: 11px;">
+                                <span>@CalendarManager.Translate("PCal_ManageAdmins_PermManageLocs")</span>
+                                <span class="fw-bold">@(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanManageLocations ? "✓" : "✕")</span>
+                            </div>
                         </div>
                     </div>
+
+
                 }
                 @* بخش دوم: نمایش پروفایل جامع کارمند (Employee) *@
                 else if (TargetType == "Employee" && LoadedEmployee != null)
@@ -167,24 +203,40 @@
                     <div class="table-responsive">
                         <table class="table table-bordered table-sm m-0" style="font-size: 11.5px;">
                             <tbody>
+                                @* ردیف کد ملی / شماره شناسایی پرسنل *@
                                 <tr>
                                     <th class="bg-light text-muted" style="width: 42%;">@CalendarManager.Translate("ThCode")</th>
                                     <td class="fw-bold font-monospace text-dark">@LoadedEmployee.PersonnelCode</td>
                                 </tr>
+
+                                @* ردیف شماره تماس کارمند *@
                                 <tr>
                                     <th class="bg-light text-muted">@CalendarManager.Translate("ThPhone")</th>
                                     <td class="fw-bold font-monospace text-dark">@(string.IsNullOrWhiteSpace(LoadedEmployee.Phone) ? "-" : LoadedEmployee.Phone)</td>
                                 </tr>
+
+                                @* ردیف مسیر درختی دسته‌بندی سه‌سطحی شغلی کارمند *@
                                 <tr>
                                     <th class="bg-light text-muted">@CalendarManager.Translate("PCal_Loc_CategoriesSectionTitle")</th>
                                     <td class="fw-bold text-primary">@PersonnelSvc.FormatEmployeeCategoryPath(LoadedEmployee)</td>
                                 </tr>
+
+                                @* ردیف روز هفته و تاریخ ثبت‌نام / شروع به کار (با محافظت برای رکوردهای قدیمی با تاریخ پیش‌فرض 0001/01/01) *@
                                 <tr>
                                     <th class="bg-light text-muted">@CalendarManager.Translate("PCal_Profile_RegisteredAtLabel")</th>
                                     <td class="fw-bold text-dark">
-                                        @CalendarManager.GetDynamicDayName(LoadedEmployee.HireDate) - @CalendarManager.GetDynamicFormattedDate(LoadedEmployee.HireDate)
+                                        @if (LoadedEmployee.HireDate.Year > 1000)
+                                        {
+                                            <span>@CalendarManager.GetDynamicDayName(LoadedEmployee.HireDate) - @CalendarManager.GetDynamicFormattedDate(LoadedEmployee.HireDate)</span>
+                                        }
+                                        else
+                                        {
+                                            <span>-</span>
+                                        }
                                     </td>
                                 </tr>
+
+                                @* ردیف نام کاربری ادمینی که پرونده کارمند را ثبت کرده است *@
                                 <tr>
                                     <th class="bg-light text-muted">@CalendarManager.Translate("PCal_Profile_RegisteredByLabel")</th>
                                     <td class="fw-bold text-primary">👤 @RegisteredByAdminName</td>
@@ -192,6 +244,7 @@
                             </tbody>
                         </table>
                     </div>
+
                 }
 
                 @* دکمه بستن پنجره پروفایل *@
