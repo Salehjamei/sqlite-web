@@ -720,6 +720,24 @@ namespace sqlite_web.Services
         private void NotifyStateChanged() => OnChange?.Invoke();
         // ارسال سیگنال به‌روزرسانی به تمام کامپوننت‌های متصل (مانند هدر لایوت) جهت بازرندر آنی رابط کاربری
         public void RefreshUIState() => OnChange?.Invoke();
+        // واکشی اطلاعات زنده یک مدیر از دیتابیس بر اساس شناسه یا نام کاربری برای نمایش در ماژول پروفایل
+        public async Task<AdminUser?> GetAdminProfileByIdOrUsernameAsync(int? adminId, string? username = null)
+        {
+            if (_dbContext == null) return null;
+
+            if (adminId.HasValue && adminId.Value > 0)
+            {
+                return await _dbContext.Admins.AsNoTracking().FirstOrDefaultAsync(a => a.Id == adminId.Value);
+            }
+
+            if (!string.IsNullOrWhiteSpace(username))
+            {
+                return await _dbContext.Admins.AsNoTracking()
+                    .FirstOrDefaultAsync(a => a.Username.ToLower() == username.Trim().ToLower());
+            }
+
+            return null;
+        }
 
     }
 }

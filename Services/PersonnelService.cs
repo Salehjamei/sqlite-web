@@ -147,7 +147,8 @@ namespace sqlite_web.Services
             bool isHiddenFromKiosk,
             int? mainCatId,
             int? sub1CatId,
-            int? sub2CatId)
+            int? sub2CatId,
+            int? createdByAdminId = null)
         {
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -183,7 +184,10 @@ namespace sqlite_web.Services
                     IsHiddenFromKiosk = isHiddenFromKiosk,
                     MainCategoryId = mainCatId,
                     SubCategory1Id = sub1CatId,
-                    SubCategory2Id = sub2CatId
+                    SubCategory2Id = sub2CatId,
+                    HireDate = DateTime.Now,
+                    CreatedByAdminId = createdByAdminId,
+
                 };
 
                 db.Employees.Add(newEmp);
@@ -191,7 +195,19 @@ namespace sqlite_web.Services
                 return (newEmp, false);
             }
         }
+        // واکشی اطلاعات زنده یک کارمند از دیتابیس برای نمایش در ماژول پروفایل (بررسی عدم حذف شدن کارمند)
+        public async Task<Employee?> GetEmployeeByIdAsync(int employeeId)
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
+            return await db.Employees
+                .Include(e => e.MainCategory)
+                .Include(e => e.SubCategory1)
+                .Include(e => e.SubCategory2)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(e => e.Id == employeeId);
+        }
         // حذف کامل پرونده کارمند و تمام سوابق تردد او از دیتابیس به صورت ایزوله
         public async Task<Employee?> DeleteEmployeeWithAttendancesAsync(int employeeId)
         {

@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.EntityFrameworkCore;
 using sqlite_web.Components.Models;
 using sqlite_web.Services;
 using System;
@@ -31,6 +30,31 @@ namespace sqlite_web.Components.Pages.Admin
         protected string FilterYear { get; set; } = string.Empty;
         protected string FilterMonth { get; set; } = string.Empty;
         protected string FilterDay { get; set; } = string.Empty;
+        // متغیرهای کنترل ماژول پروفایل ادمین و پرسنل از روی ردیف‌های جدول اعلانات
+        protected bool showLogProfileModal { get; set; } = false;
+        protected string logProfileType { get; set; } = "Employee";
+        protected int? logProfileTargetId { get; set; }
+        protected string? logProfileTargetUsername { get; set; }
+
+        // باز کردن پروفایل ادمین از روی ستون مدیر در جدول اعلانات
+        protected void OpenAdminProfileFromLog(AdminNotificationLog log)
+        {
+            if (log.AdminUsername == "System" && !log.AdminId.HasValue) return;
+            logProfileType = "Admin";
+            logProfileTargetId = log.AdminId;
+            logProfileTargetUsername = log.AdminUsername;
+            showLogProfileModal = true;
+        }
+
+        // باز کردن پروفایل کارمند از روی ستون پرسنل در جدول اعلانات
+        protected void OpenEmployeeProfileFromLog(AdminNotificationLog log)
+        {
+            if (!log.EmployeeId.HasValue || log.EmployeeId.Value <= 0) return;
+            logProfileType = "Employee";
+            logProfileTargetId = log.EmployeeId.Value;
+            logProfileTargetUsername = null;
+            showLogProfileModal = true;
+        }
 
         // تبدیل تاریخ رویداد ثبت‌شده در سرور به فرمت تقویم فعال کاربر (شمسی، قمری یا میلادی)
         protected string GetFormattedEventDate(string? eventDateStr)

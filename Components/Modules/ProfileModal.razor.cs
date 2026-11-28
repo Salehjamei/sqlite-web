@@ -1,0 +1,189 @@
+using Microsoft.AspNetCore.Components;
+using sqlite_web.Components.Models;
+using sqlite_web.Components.Models.Admin;
+using sqlite_web.Components.Models.Calendar;
+using sqlite_web.Services;
+using System;
+using System.Threading.Tasks;
+
+namespace sqlite_web.Components.Modules
+{
+    // ماژول مستقل و چندمنظوره نمایش پروفایل جامع مدیران سیستم و پرسنل با بررسی زنده بودن رکورد و کنترل دسترسی
+    public partial class ProfileModal : ComponentBase
+    {
+        // تزریق سرویس وضعیت و مدیریت مدیران جهت واکشی اطلاعات ادمین‌ها و بررسی مجوز بیننده
+        [Inject] public AdminStateService AdminState { get; set; } = default!;
+
+        // تزریق سرویس پرسنل جهت واکشی اطلاعات زنده کارمند و قالب‌بندی دسته‌بندی سه‌سطحی
+        [Inject] public PersonnelService PersonnelSvc { get; set; } = default!;
+
+        // تزریق سرویس ثبت خطاهای سیستمی جهت ثبت خطاهای احتمالی هنگام بارگذاری پروفایل
+        [Inject] public SystemErrorLoggerService ErrorLogger { get; set; } = default!;
+
+        // پارامتر کنترل باز یا بسته بودن پنجره مودال پروفایل به صورت دوطرفه
+        [Parameter] public bool Show { get; set; } = false;
+        [Parameter] public EventCallback<bool> ShowChanged { get; set; }
+
+        // تعیین نوع پروفایل هدف: "Employee" برای پرسنل و "Admin" برای مدیران سیستم
+        [Parameter] public string TargetType { get; set; } = "Employee";
+
+        // شناسه عددی رکورد هدف (شناسه کارمند یا شناسه مدیر در دیتابیس)
+        [Parameter] public int? TargetId { get; set; }
+
+        // نام کاربری ادمین هدف (جهت جستجو در مواردی که فقط نام کاربری ادمین در لاگ ثبت شده است)
+        [Parameter] public string? TargetUsername { get; set; }
+
+        // زبان فعال رابط کاربری و نمونه موتور تقویم پویا جهت نمایش تاریخ ثبت‌نام به زبان و تقویم کاربر
+        [Parameter] public string CurrentLanguage { get; set; } = "fa";
+        [Parameter] public PCalendar CalendarManager { get; set; } = new();
+
+        // وضعیت‌های داخلی بارگذاری، خطای دسترسی یا عدم وجود کاربر در سیستم
+        protected bool IsLoading { get; set; } = false;
+        protected string ErrorMessage { get; set; } = string.Empty;
+
+        // نگهداری شیء زنده کارمند یا ادمین واکشی‌شده از سرویس‌ها
+        protected Employee? LoadedEmployee { get; set; }
+        protected AdminUser? LoadedAdmin { get; set; }
+
+        // نگهداری نام کاربری ادمینی که این پرونده را در سیستم ثبت کرده است
+        protected string RegisteredByAdminName { get; set; } = string.Empty;
+
+        // نگهداری آخرین شناسه یا نام کاربری بارگذاری‌شده جهت جلوگیری از واکشی‌های تکراری
+        private string _lastLoadedKey = string.Empty;
+
+        // پایش تغییرات پارامترهای ورودی و واکشی خودکار اطلاعات پروفایل به محض باز شدن مودال
+        protected override async Task OnParametersSetAsync()
+        {
+            // اگر مودال بسته است، کلید کش داخلی پاک می‌شود تا در باز شدن بعدی اطلاعات تازه واکشی شود
+            if (!Show)
+            {
+                _lastLoadedKey = string.Empty;
+                return;
+            }
+
+            // ساخت کلید یکتا برای تشخیص درخواست فعلی پروفایل
+            string currentKey = $"{TargetType}_{TargetId}_{TargetUsername}";
+            if (_lastLoadedKey == currentKey) return;
+
+            _lastLoadedKey = currentKey;
+            await LoadProfileDataAsync();
+        }
+
+        // واکشی ایمن و بررسی سطح دسترسی بیننده و وجود رکورد در دیتابیس
+        private async Task LoadProfileDataAsync()
+        {
+            IsLoading = true;
+            ErrorMessage = string.Empty;
+            LoadedEmployee = null;
+            LoadedAdmin = null;
+            RegisteredByAdminName = string.Empty;
+
+            try
+            {
+                // بررسی احراز هویت بیننده و داشتن حداقل مجوز مدیریتی برای مشاهده جزئیات پروفایل
+                var viewer = AdminState.CurrentOnlineAdmin;
+                bool hasViewerAccess = viewer != null && (
+                    viewer.IsSuperAdmin ||
+                    viewer.CanAddEmployee ||
+                    viewer.CanEditEmployee ||
+                    viewer.CanDeleteEmployee ||
+                    viewer.CanViewLocationMap ||
+                    viewer.CanManageLocations
+                );
+
+                // مسدودسازی نمایش اطلاعات در صورت نداشتن نشست معتبر یا نداشتن مجوز
+                if (!hasViewerAccess)
+                {
+                    ErrorMessage = CalendarManager.Translate("PCal_Profile_NoViewPermission");
+                    IsLoading = false;
+                    return;
+                }
+
+                // حالت اول: بارگذاری پروفایل یک مدیر سیستم
+                if (TargetType == "Admin")
+                {
+                    // فقط سوپر ادمین یا خود همان مدیر مجاز به دیدن جزئیات کامل پروفایل مدیریتی هستند
+                    if (!viewer!.IsSuperAdmin && viewer.Id != TargetId && !string.Equals(viewer.Username, TargetUsername, StringComparison.OrdinalIgnoreCase))
+                    {
+                        ErrorMessage = CalendarManager.Translate("PCal_Profile_NoViewPermission");
+                        IsLoading = false;
+                        return;
+                    }
+
+                    // واکشی اطلاعات زنده مدیر از طریق سرویس مرکزی مدیران
+                    LoadedAdmin = await AdminState.GetAdminProfileByIdOrUsernameAsync(TargetId, TargetUsername);
+
+                    // اگر مدیر از سیستم حذف شده باشد، پیام خطای عدم وجود نمایش داده می‌شود
+                    if (LoadedAdmin == null)
+                    {
+                        ErrorMessage = CalendarManager.Translate("PCal_Profile_NotFoundError");
+                        IsLoading = false;
+                        return;
+                    }
+
+                    // استخراج نام سوپر ادمین ثبت‌کننده این مدیر از طریق شناسه سازنده
+                    if (LoadedAdmin.CreatedByAdminId.HasValue && LoadedAdmin.CreatedByAdminId.Value > 0)
+                    {
+                        var creatorAdmin = await AdminState.GetAdminProfileByIdOrUsernameAsync(LoadedAdmin.CreatedByAdminId.Value);
+                        RegisteredByAdminName = creatorAdmin?.Username ?? $"Admin #{LoadedAdmin.CreatedByAdminId.Value}";
+                    }
+                    else
+                    {
+                        // نمایش عنوان «هسته اولیه سیستم» برای سوپر ادمین اول که هنگام نصب ساخته شده است
+                        RegisteredByAdminName = CalendarManager.Translate("PCal_Profile_SystemInitialLabel");
+                    }
+                }
+                // حالت دوم: بارگذاری پروفایل یک کارمند (پرسنل)
+                else
+                {
+                    if (!TargetId.HasValue || TargetId.Value <= 0)
+                    {
+                        ErrorMessage = CalendarManager.Translate("PCal_Profile_NotFoundError");
+                        IsLoading = false;
+                        return;
+                    }
+
+                    // واکشی اطلاعات زنده کارمند از طریق سرویس پرسنل جهت اطمینان از عدم حذف شدن پرونده
+                    LoadedEmployee = await PersonnelSvc.GetEmployeeByIdAsync(TargetId.Value);
+
+                    // اگر پرونده کارمند قبلاً حذف شده باشد، پیام هشدار عدم وجود نمایش داده می‌شود
+                    if (LoadedEmployee == null)
+                    {
+                        ErrorMessage = CalendarManager.Translate("PCal_Profile_NotFoundError");
+                        IsLoading = false;
+                        return;
+                    }
+
+                    // استخراج نام ادمینی که پرونده این کارمند را ثبت کرده است
+                    if (LoadedEmployee.CreatedByAdminId.HasValue && LoadedEmployee.CreatedByAdminId.Value > 0)
+                    {
+                        var creatorAdmin = await AdminState.GetAdminProfileByIdOrUsernameAsync(LoadedEmployee.CreatedByAdminId.Value);
+                        RegisteredByAdminName = creatorAdmin?.Username ?? $"Admin #{LoadedEmployee.CreatedByAdminId.Value}";
+                    }
+                    else
+                    {
+                        RegisteredByAdminName = "-";
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                // ثبت جزئیات خطای فنی در لاگر مرکزی سوپر ادمین
+                await ErrorLogger.LogBackendErrorAsync("ProfileModal.LoadProfileDataAsync", ex, AdminState.CurrentOnlineAdmin?.Id, AdminState.adminUsername, null, CurrentLanguage);
+                ErrorMessage = CalendarManager.Translate("PCal_Profile_NotFoundError");
+            }
+            finally
+            {
+                IsLoading = false;
+            }
+        }
+
+        // بستن پنجره مودال پروفایل و اطلاع‌رسانی به کامپوننت والد
+        protected async Task CloseModalAsync()
+        {
+            Show = false;
+            _lastLoadedKey = string.Empty;
+            await ShowChanged.InvokeAsync(false);
+        }
+    }
+}

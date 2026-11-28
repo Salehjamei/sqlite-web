@@ -13,7 +13,8 @@
         public string ImagePath { get; set; } = string.Empty;
         // تاریخ رسمی شروع به کار کارمند در مجموعه (پیش‌فرض تاریخ روز ثبت پرونده)
         public DateTime HireDate { get; set; } = DateTime.Today;
-
+        // شناسه ادمینی که پرونده این کارمند را در سیستم ثبت کرده است
+        public int? CreatedByAdminId { get; set; }
         // پرچم عدم نمایش در کیوسک (در صورت مرخصی طولانی مد یا تعلیق، true می‌شود)
         public bool IsHiddenFromKiosk { get; set; } = false;
         // شناسه کتگوری اصلی پرسنل (سطح اول)

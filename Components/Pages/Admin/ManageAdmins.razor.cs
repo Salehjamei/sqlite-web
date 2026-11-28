@@ -28,7 +28,16 @@ namespace sqlite_web.Components.Pages.Admin
 
         // متغیر کنترل شناسه منوی آبشاری فعال موبایل بدون بسته‌شدن خودکار
         protected int? ActiveMobileDropdownId { get; set; } = null;
+        // متغیرهای کنترل وضعیت و شناسه مدیر انتخاب‌شده جهت نمایش در ماژول پروفایل
+        protected bool showAdminProfileModal { get; set; } = false;
+        protected int? profileTargetAdminId { get; set; }
 
+        // باز کردن پنجره پروفایل جامع برای مدیر انتخاب‌شده با کلیک روی عکس یا نام کاربری او
+        protected void OpenAdminProfileModal(int adminId)
+        {
+            profileTargetAdminId = adminId;
+            showAdminProfileModal = true;
+        }
         // پرچم‌های بولین مدیریت باز یا بسته بودن پنجره‌های مودال فرم و حذف تعاملی ماژولار
         protected bool showFormModal { get; set; } = false;
         protected bool showDeleteModal { get; set; } = false;

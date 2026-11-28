@@ -148,23 +148,41 @@
                                         <span class="badge bg-secondary d-block" style="font-size: 9.5px; opacity: 0.85;">@log.SubCategory</span>
                                     </td>
 
-                                    @* ستون دوم: نمایش نام مدیر عامل یا منبع خودکار سیستم (کیوسک / سرویس پس‌زمینه) *@
+                                    @* ستون دوم: نمایش نام مدیر عامل با قابلیت باز کردن پروفایل با کلیک، یا نمایش برچسب سیستم *@
                                     <td class="fw-bold">
-                                        @if (log.AdminUsername == "System" || log.AdminId == null)
+                                        @if (log.AdminUsername == "System" || (log.AdminId == null && log.AdminUsername == "Kiosk"))
                                         {
                                             <span class="badge bg-info text-dark" style="font-size: 10.5px;">🤖 @log.AdminUsername</span>
                                         }
                                         else
                                         {
-                                            <span class="text-primary">👤 @log.AdminUsername</span>
+                                            <span class="text-primary"
+                                                  style="cursor: pointer; text-decoration: underline;"
+                                                  title="@CalendarManager.Translate("PCal_Profile_AdminModalTitle")"
+                                                  @onclick="() => OpenAdminProfileFromLog(log)">
+                                                👤 @log.AdminUsername
+                                            </span>
                                         }
                                     </td>
 
-                                    @* ستون سوم: نمایش نام کامل و کد پرسنلی کارمند مرتبط با رویداد در صورت وجود *@
+                                    @* ستون سوم: نمایش نام کامل و کد پرسنلی کارمند همراه با لینک باز کردن پرونده پروفایل با کلیک *@
                                     <td>
                                         @if (!string.IsNullOrEmpty(log.EmployeeFullName) && log.EmployeeFullName != "-")
                                         {
-                                            <div class="fw-bold text-dark" style="font-size: 11.5px;">@log.EmployeeFullName</div>
+                                            @if (log.EmployeeId.HasValue && log.EmployeeId.Value > 0)
+                                            {
+                                                <div class="fw-bold text-primary"
+                                                     style="font-size: 11.5px; cursor: pointer; text-decoration: underline;"
+                                                     title="@CalendarManager.Translate("PCal_Profile_EmpModalTitle")"
+                                                     @onclick="() => OpenEmployeeProfileFromLog(log)">
+                                                    @log.EmployeeFullName
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <div class="fw-bold text-dark" style="font-size: 11.5px;">@log.EmployeeFullName</div>
+                                            }
+
                                             @if (!string.IsNullOrEmpty(log.EmployeePersonnelCode) && log.EmployeePersonnelCode != "-")
                                             {
                                                 <small class="text-muted font-monospace" style="font-size: 10px;">@log.EmployeePersonnelCode</small>
@@ -175,6 +193,7 @@
                                             <span class="text-muted">-</span>
                                         }
                                     </td>
+
 
                                     @* ستون چهارم: نمایش متن ترجمه‌شده رویداد همراه با تاریخ رویداد و دکمه لینک مشاهده روی نقشه *@
                                     <td style="text-align: @(isRtl ? "right" : "left"); padding: 6px 10px; line-height: 1.5;"
@@ -236,7 +255,14 @@
                 EmployeeName="@logMapTitleName"
                 CurrentLanguage="@CurrentLanguage"
                 CalendarManager="@CalendarManager" />
-
+@* ماژول مستقل نمایش پروفایل ادمین یا کارمند از روی ردیف‌های تاریخچه اعلانات *@
+<ProfileModal @bind-Show="showLogProfileModal"
+              TargetType="@logProfileType"
+              TargetId="@logProfileTargetId"
+              TargetUsername="@logProfileTargetUsername"
+              CurrentLanguage="@CurrentLanguage"
+              CalendarManager="@CalendarManager" />
+              @* ماژول حذف کردن *@
 <DeleteModal Show="@showClearConfirmModal"
              Title="@CalendarManager.Translate("PCal_AdminNotif_ClearAllBtn")"
              SelectedItemLabel="@CalendarManager.Translate("DeleteSelectedItem")"

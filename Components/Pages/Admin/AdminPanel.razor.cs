@@ -139,6 +139,16 @@ namespace sqlite_web.Components.Pages
         protected string deleteModalSubMessage { get; set; } = string.Empty;
         private int _targetIdToDelete = 0;
         private string _deleteType = string.Empty;
+        // متغیرهای کنترل وضعیت و شناسه کارمند انتخاب‌شده جهت نمایش در ماژول پروفایل
+        protected bool showEmpProfileModal { get; set; } = false;
+        protected int? profileTargetEmpId { get; set; }
+
+        // باز کردن پنجره پروفایل جامع برای کارمند انتخاب‌شده با کلیک روی نام یا عکس او
+        protected void OpenEmployeeProfileModal(int employeeId)
+        {
+            profileTargetEmpId = employeeId;
+            showEmpProfileModal = true;
+        }
 
         public class MonthOption
         {
@@ -494,7 +504,8 @@ namespace sqlite_web.Components.Pages
                     isHiddenFromKiosk: newEmpHiddenFromKiosk,
                     mainCatId: newEmpMainCatId > 0 ? newEmpMainCatId : null,
                     sub1CatId: newEmpSub1CatId > 0 ? newEmpSub1CatId : null,
-                    sub2CatId: newEmpSub2CatId > 0 ? newEmpSub2CatId : null
+                    sub2CatId: newEmpSub2CatId > 0 ? newEmpSub2CatId : null,
+                    createdByAdminId: AdminState.CurrentOnlineAdmin?.Id
                 );
 
                 // در صورت انجام موفق عملیات در سرویس، اعلان مناسب صادر می‌شود
