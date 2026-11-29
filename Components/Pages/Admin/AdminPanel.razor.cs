@@ -59,6 +59,9 @@ namespace sqlite_web.Components.Pages
         protected string TotalMonthlyHours { get; set; } = "00:00";
 
         protected bool showSettingsModal { get; set; } = false;
+        // کنترل وضعیت باز یا بسته بودن مودال مدیریت روزهای تعطیل خاص
+        protected bool showSpecialHolidaysModal { get; set; } = false;
+
         protected string settingsStartTime { get; set; } = "07:00";
         protected string settingsEndTime { get; set; } = "17:30";
         protected List<string> selectedOffDays { get; set; } = new();
@@ -92,7 +95,8 @@ namespace sqlite_web.Components.Pages
         protected DateTime manualOutDate { get; set; } = DateTime.Today;
         protected string manualInTime { get; set; } = "07:00";
         protected string manualOutTime { get; set; } = "17:30";
-
+        // نگهداری لیست تاریخ‌های تعطیل خاص و مقادیر سلکتور سه‌تایی سال، ماه و روز در فرم تنظیمات
+        protected List<string> selectedSpecialHolidays { get; set; } = new();                    
         protected List<Employee> employees { get; set; } = new();
         protected string SearchQuery { get; set; } = string.Empty;
 
@@ -127,6 +131,10 @@ namespace sqlite_web.Components.Pages
         protected string SelectedMonthFilter { get; set; } = string.Empty;
         protected string TotalRegularHours { get; set; } = "00:00";
         protected string TotalOvertimeHours { get; set; } = "00:00";
+        // نگهداری تعداد روزهای کاری مفید در بازه انتخاب‌شده
+        protected int TotalWorkedDays { get; set; } = 0;
+        protected int TotalExpectedMonthDays { get; set; } = 0;
+        protected string TotalCombinedHours { get; set; } = "00:00";
 
         public List<MonthOption> AvailableMonths { get; set; } = new();
         protected int? ActiveMobileDropdownId { get; set; } = null;
@@ -154,6 +162,18 @@ namespace sqlite_web.Components.Pages
         {
             public string Value { get; set; } = string.Empty;
             public string Text { get; set; } = string.Empty;
+        }
+        // باز کردن مودال روزهای تعطیل خاص همراه با اطمینان از بارگذاری آخرین لیست ذخیره‌شده از تنظیمات سرور
+        protected void OpenSpecialHolidaysModal()
+        {
+            if (selectedSpecialHolidays == null || !selectedSpecialHolidays.Any())
+            {
+                selectedSpecialHolidays = (AdminState.CurrentSettings?.SpecialHolidays ?? string.Empty)
+                    .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Select(d => d.Trim())
+                    .ToList();
+            }
+            showSpecialHolidaysModal = true;
         }
         // پرچم کنترل وضعیت باز یا بسته بودن مودال نقشه موقعیت جغرافیایی تردد در کارنامه
         protected bool showAttMapModal { get; set; } = false;
@@ -343,7 +363,7 @@ namespace sqlite_web.Components.Pages
             }
             await InvokeAsync(StateHasChanged);
         }
-        // واکشی ایزوله اطلاعات پرسنل، دسته‌بندی‌های سه‌سطحی و سوابق تردد از سرویس مشترک
+        // واکشی اطلاعات پرسنل، دسته‌بندی‌ها، سوابق تردد و لیست مدیران
         private async Task RefreshDataAsync()
         {
             try
@@ -351,6 +371,7 @@ namespace sqlite_web.Components.Pages
                 employees = await PersonnelSvc.GetEmployeesAsync(onlyVisibleInKiosk: false);
                 allAttendances = await PersonnelSvc.GetAllAttendancesAsync();
                 allCategories = await PersonnelSvc.GetAllCategoriesAsync();
+                await AdminState.LoadAdminsDataAsync();
 
                 if (selectedEmployee != null && selectedEmployee.Id > 0)
                 {
@@ -363,7 +384,6 @@ namespace sqlite_web.Components.Pages
                 await ErrorLogger.LogBackendErrorAsync("AdminPanel.RefreshDataAsync", ex, AdminState.CurrentOnlineAdmin?.Id, AdminState.adminUsername, null, CurrentLanguage);
             }
         }
-
         // مدیریت مودال های فرم پرسنل و منوهای آبشاری
         public void OpenAddEmployeeModal()
         {
@@ -1148,182 +1168,63 @@ namespace sqlite_web.Components.Pages
             await InvokeAsync(StateHasChanged);
         }
 
-        // محاسبه تفکیک شده ساعات موظفی و اضافه کاری در بازه ماهانه انتخاب‌شده با پشتیبانی از تقویم‌های شمسی، قمری و میلادی
+        // فراخوانی سرویس پرسنل جهت محاسبه ساعات موظفی، اضافه کاری، جمع کل و روزهای کاری ماه
         private void CalculateFilteredHours(int employeeId)
         {
-            var allRecords = allAttendances
-                .Where(a => a.EmployeeId == employeeId && a.ClockInTime.HasValue).ToList();
-            List<Attendance> monthlyRecords = new List<Attendance>();
+            // ارسال اطلاعات تردد، فیلتر ماه، نوع تقویم و قوانین کاری به سرویس پرسنل برای محاسبه
+            var summary = PersonnelSvc.CalculateEmployeeReportSummary(
+                allAttendances: allAttendances,
+                employeeId: employeeId,
+                selectedMonthFilter: SelectedMonthFilter,
+                calendarType: CalendarManager?.CalendarType ?? "Persian",
+                settings: AdminState.CurrentSettings
+            );
 
-            // اعمال فیلتر ماه و سال بر اساس تقویم انتخاب‌شده در تنظیمات سیستم
-            if (!string.IsNullOrEmpty(SelectedMonthFilter) && SelectedMonthFilter != "ALL")
-            {
-                var parts = SelectedMonthFilter.Split('-');
-                int targetYear = int.Parse(parts[0]);
-                int targetMonth = int.Parse(parts[1]);
-
-                // جداسازی رکوردهای ماه هدف در تقویم شمسی
-                if (CalendarManager.CalendarType == "Persian")
-                {
-                    System.Globalization.PersianCalendar pc = new System.Globalization.PersianCalendar();
-                    monthlyRecords = allRecords.Where(a => pc.GetYear(a.ClockInTime!.Value) == targetYear
-                        && pc.GetMonth(a.ClockInTime!.Value) == targetMonth).ToList();
-                }
-                // جداسازی رکوردهای ماه هدف در تقویم هجری قمری
-                else if (CalendarManager.CalendarType == "Hijri")
-                {
-                    System.Globalization.HijriCalendar hc = new System.Globalization.HijriCalendar();
-                    monthlyRecords = allRecords.Where(a => hc.GetYear(a.ClockInTime!.Value) == targetYear
-                        && hc.GetMonth(a.ClockInTime!.Value) == targetMonth).ToList();
-                }
-                // جداسازی رکوردهای ماه هدف در تقویم میلادی
-                else
-                {
-                    monthlyRecords = allRecords.Where(a => a.ClockInTime!.Value.Year == targetYear
-                        && a.ClockInTime!.Value.Month == targetMonth).ToList();
-                }
-            }
-            else
-            {
-                monthlyRecords = allRecords;
-            }
-
-            double totalRegularMinutes = 0;
-            double totalOvertimeMinutes = 0;
-            double totalDeficitMinutes = 0;
-
-            // دریافت قوانین ساعت کاری، روزهای تعطیل و وضعیت اضافه کاری از تنظیمات سرور
-            var settings = AdminState.CurrentSettings;
-            string startTimeStr = settings?.RegularStartTime ?? "07:00";
-            string endTimeStr = settings?.RegularEndTime ?? "17:30";
-            string offDaysStr = settings?.OffDaysOfWeek ?? "Saturday,Sunday";
-            int thresholdMinutes = settings?.DeficitThresholdMinutes ?? 15;
-            bool isOvertimeEnabled = settings?.EnableOvertimeCalculation ?? true;
-
-            TimeSpan regStart = TimeSpan.Parse(startTimeStr);
-            TimeSpan regEnd = TimeSpan.Parse(endTimeStr);
-            double maxExpectedRegularMinutes = (regEnd - regStart).TotalMinutes;
-            var offDaysList = offDaysStr.Split(',').ToList();
-
-            // پیمایش رکوردهای ماهانه جهت محاسبه دقایق موظفی، اضافه کاری و کسری کار
-            foreach (var rec in monthlyRecords)
-            {
-                DateTime clockIn = rec.ClockInTime!.Value;
-                DateTime clockOut = rec.ClockOutTime ?? DateTime.Now;
-                double totalDuration = (clockOut - clockIn).TotalMinutes;
-
-                // نادیده گرفتن ردیف‌های با کارکرد صفر در محاسبات
-                if (totalDuration <= 0)
-                {
-                    continue;
-                }
-
-                // احتساب کل زمان کارکرد روزهای تعطیل هفته به عنوان اضافه کاری در صورت فعال بودن اضافه کاری
-                if (offDaysList.Contains(clockIn.DayOfWeek.ToString()))
-                {
-                    if (isOvertimeEnabled)
-                    {
-                        totalOvertimeMinutes += totalDuration;
-                    }
-                    continue;
-                }
-
-                DateTime regularStartThreshold = clockIn.Date.Add(regStart);
-                DateTime regularEndThreshold = clockIn.Date.Add(regEnd);
-
-                // محاسبه اضافه کاری پیش از شروع رسمی شیفت
-                if (isOvertimeEnabled && clockIn < regularStartThreshold)
-                {
-                    var endOfEarlyOvertime = clockOut < regularStartThreshold ? clockOut : regularStartThreshold;
-                    totalOvertimeMinutes += (endOfEarlyOvertime - clockIn).TotalMinutes;
-                }
-
-                // محاسبه کارکرد عادی در بازه مجاز ساعت موظفی
-                DateTime effectiveIn = clockIn < regularStartThreshold ? regularStartThreshold : clockIn;
-                DateTime effectiveOut = clockOut > regularEndThreshold ? regularEndThreshold : clockOut;
-                double dayRegularMinutes = 0;
-                if (effectiveIn < effectiveOut)
-                {
-                    dayRegularMinutes = (effectiveOut - effectiveIn).TotalMinutes;
-                    totalRegularMinutes += dayRegularMinutes;
-                }
-
-                // محاسبه کسری کار برای روزهایی که کارکرد واقعی انجام شده است
-                if (isOvertimeEnabled && rec.ClockOutTime.HasValue && dayRegularMinutes > 0 && dayRegularMinutes < maxExpectedRegularMinutes)
-                {
-                    totalDeficitMinutes += (maxExpectedRegularMinutes - dayRegularMinutes);
-                }
-
-                // محاسبه اضافه کاری پس از پایان رسمی شیفت
-                if (isOvertimeEnabled && clockOut > regularEndThreshold)
-                {
-                    DateTime effectiveOvertimeStart = clockIn > regularEndThreshold ? clockIn : regularEndThreshold;
-                    totalOvertimeMinutes += (clockOut - effectiveOvertimeStart).TotalMinutes;
-                }
-            }
-
-            // اعمال تهاتر کسری کار از اضافه کاری در صورت فعال بودن اضافه کاری و رسیدن به آستانه
-            if (isOvertimeEnabled && totalDeficitMinutes >= thresholdMinutes)
-            {
-                double compensation = Math.Min(totalOvertimeMinutes, totalDeficitMinutes);
-                totalOvertimeMinutes -= compensation;
-                totalRegularMinutes += compensation;
-            }
-            else if (!isOvertimeEnabled)
-            {
-                // صفر کردن کامل اضافه کاری در صورت غیرفعال بودن در تنظیمات
-                totalOvertimeMinutes = 0;
-            }
-
-            // قالب‌بندی خروجی نهایی ساعات موظفی و اضافه کاری به فرمت ساعت و دقیقه
-            int regHours = (int)(totalRegularMinutes / 60);
-            int regMins = (int)(totalRegularMinutes % 60);
-            TotalRegularHours = $"{regHours:00}:{regMins:00}";
-
-            int overHours = (int)(totalOvertimeMinutes / 60);
-            int overMins = (int)(totalOvertimeMinutes % 60);
-            TotalOvertimeHours = $"{overHours:00}:{overMins:00}";
+            // انتقال نتایج محاسبه‌شده به متغیرهای نمایشی کارنامه
+            TotalRegularHours = summary.RegularHours;
+            TotalOvertimeHours = summary.OvertimeHours;
+            TotalCombinedHours = summary.TotalCombinedHours;
+            TotalWorkedDays = summary.WorkedDays;
+            TotalExpectedMonthDays = summary.ExpectedWorkingDaysInMonth;
         }
-
+        // باز کردن پنجره تنظیمات قوانین کاری و بارگذاری مقادیر فعلی از سرور
         protected void OpenSettingsModal()
         {
             if (!canEditPerm || !AdminState.isCurrentUserSuperAdmin) return;
             CloseAllMobileDropdowns();
+
             var current = AdminState.CurrentSettings;
             settingsStartTime = current.RegularStartTime;
             settingsEndTime = current.RegularEndTime;
             selectedOffDays = current.OffDaysOfWeek.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).ToList();
+
+            // بارگذاری لیست روزهای تعطیل خاص از تنظیمات سرور
+            selectedSpecialHolidays = (current.SpecialHolidays ?? string.Empty)
+                .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(d => d.Trim())
+                .ToList();
+            // نمایش پنجره مودال تنظیمات
             showSettingsModal = true;
-        }
-        // ذخیره تنظیمات ساعت کاری، روزهای تعطیل، وضعیت اضافه کاری و آستانه تهاتر
-        protected async Task SaveSettingsData()
+        }      
+        // ذخیره خودکار و فوری تمامی تنظیمات کاری در دیتابیس به محض تغییر هر گزینه بدون نیاز به دکمه ذخیره
+        protected async Task AutoSaveWorkSettingsAsync()
         {
-            // ارسال مقادیر فرم تنظیمات به سرویس مرکزی برای ذخیره در دیتابیس
             bool success = await AdminState.SaveWorkSettingsAsync(
                 settingsStartTime,
                 settingsEndTime,
                 selectedOffDays,
-                AdminState.CurrentSettings.EnableOvertimeCalculation
+                AdminState.CurrentSettings.EnableOvertimeCalculation,
+                selectedSpecialHolidays
             );
 
-            // بستن پنجره تنظیمات و نمایش اعلان موفقیت در صورت ذخیره شدن
-            if (success)
+            if (success && selectedEmployee != null)
             {
-                showSettingsModal = false;
-                TriggerToast(
-                    category: "AdminPanel",
-                    subCategory: "Settings",
-                    messageKey: "PCal_AdminPanel_SettingsSavedSuccess",
-                    isError: false
-                );
+                CalculateFilteredHours(selectedEmployee.Id);
             }
-
-            // به‌روزرسانی رابط کاربری صفحه
-            await InvokeAsync(StateHasChanged);
         }
 
-
-        protected void ToggleOffDaySelection(string dayName, object? checkedValue)
+        // تغییر وضعیت روز تعطیل هفته همراه با ذخیره فوری در دیتابیس
+        protected async Task ToggleOffDaySelectionAsync(string dayName, object? checkedValue)
         {
             bool isChecked = checkedValue is bool b && b;
             if (isChecked)
@@ -1334,6 +1235,16 @@ namespace sqlite_web.Components.Pages
             {
                 if (selectedOffDays.Contains(dayName)) selectedOffDays.Remove(dayName);
             }
+
+            await AutoSaveWorkSettingsAsync();
         }
+
+        // ذخیره فوری لیست جدید روزهای تعطیل خاص در سرور به محض تغییر در مودال
+        protected async Task OnSpecialHolidaysUpdatedAsync(List<string> updatedHolidays)
+        {
+            selectedSpecialHolidays = updatedHolidays;
+            await AutoSaveWorkSettingsAsync();
+        }
+
     }
 }

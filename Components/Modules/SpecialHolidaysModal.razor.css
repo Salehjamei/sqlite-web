@@ -1,0 +1,67 @@
+/* کانتینر نوار اسکرول افقی روزهای ماه با محوشدگی نرم در لبه‌ها */
+.days-strip-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: #f8f9fa;
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    padding: 6px 4px;
+}
+
+/* ناحیه اسکرول افقی بدون اسکرول‌بار مزاحم و دارای ماسک محو در چپ و راست */
+.days-strip-scroll {
+    display: flex;
+    flex-direction: row;
+    gap: 5px;
+    overflow-x: auto;
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+    padding: 2px 14px;
+    -webkit-mask-image: linear-gradient(to right, transparent 0%, black 10%, black 90%, transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0%, black 10%, black 90%, transparent 100%);
+}
+
+    .days-strip-scroll::-webkit-scrollbar {
+        display: none;
+    }
+
+/* دکمه هر روز در نوار ماهانه (متناسب با موبایل، تبلت و دسکتاپ) */
+.day-pill-btn {
+    min-width: 34px;
+    height: 34px;
+    border-radius: 7px;
+    font-size: 11.5px;
+    font-weight: bold;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border: 1px solid #ced4da;
+    background: #ffffff;
+    color: #212529;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+    .day-pill-btn:hover {
+        border-color: #212529;
+        transform: translateY(-1px);
+    }
+
+    /* استایل روز انتخاب‌شده به عنوان تعطیل خاص */
+    .day-pill-btn.is-holiday {
+        background: #ffc107;
+        border-color: #e0a800;
+        color: #000000;
+        box-shadow: 0 2px 6px rgba(255, 193, 7, 0.45);
+    }
+
+@media (max-width: 576px) {
+    .day-pill-btn {
+        min-width: 31px;
+        height: 31px;
+        font-size: 11px;
+    }
+}

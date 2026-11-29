@@ -349,6 +349,202 @@ namespace sqlite_web.Services
             await db.SaveChangesAsync();
             return att;
         }
+        // مدل نگهداری نتایج محاسبات کارکرد ماهانه و روزهای کاری پرسنل
+        public class WorkReportSummary
+        {
+            public string RegularHours { get; set; } = "00:00";
+            public string OvertimeHours { get; set; } = "00:00";
+            public string TotalCombinedHours { get; set; } = "00:00";
+            public int WorkedDays { get; set; } = 0;
+            public int ExpectedWorkingDaysInMonth { get; set; } = 0;
+        }
+
+        // محاسبه جامع ساعات موظفی، اضافه کاری، جمع کل و روزهای کاری ماه بر اساس تقویم و قوانین سرور
+        public WorkReportSummary CalculateEmployeeReportSummary(
+            IEnumerable<Attendance> allAttendances,
+            int employeeId,
+            string selectedMonthFilter,
+            string calendarType,
+            sqlite_web.Components.Models.Admin.WorkSettings? settings)
+        {
+            // واکشی تمام رکوردهای تردد دارای تاریخ ورود معتبر برای کارمند انتخاب‌شده
+            var allRecords = allAttendances
+                .Where(a => a.EmployeeId == employeeId && a.ClockInTime.HasValue)
+                .ToList();
+
+            List<Attendance> monthlyRecords = new();
+            int expectedWorkingDays = 0;
+
+            // استخراج قوانین ساعت کاری، تعطیلات هفتگی و تعطیلات خاص از تنظیمات سرور
+            string startTimeStr = settings?.RegularStartTime ?? "07:00";
+            string endTimeStr = settings?.RegularEndTime ?? "17:30";
+            string offDaysStr = settings?.OffDaysOfWeek ?? "Saturday,Sunday";
+            int thresholdMinutes = settings?.DeficitThresholdMinutes ?? 15;
+            bool isOvertimeEnabled = settings?.EnableOvertimeCalculation ?? true;
+
+            TimeSpan regStart = TimeSpan.TryParse(startTimeStr, out var s) ? s : TimeSpan.FromHours(7);
+            TimeSpan regEnd = TimeSpan.TryParse(endTimeStr, out var e) ? e : TimeSpan.FromHours(17).Add(TimeSpan.FromMinutes(30));
+            double maxExpectedRegularMinutes = Math.Max(0, (regEnd - regStart).TotalMinutes);
+
+            var offDaysList = offDaysStr.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
+                                        .Select(d => d.Trim())
+                                        .ToList();
+
+            var specialHolidayDates = (settings?.SpecialHolidays ?? string.Empty)
+                                        .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
+                                        .Select(d => d.Trim())
+                                        .ToHashSet();
+
+            // فیلتر کردن رکوردها و شمارش روزهای غیرتعطیل در صورت انتخاب یک ماه مشخص
+            if (!string.IsNullOrEmpty(selectedMonthFilter) && selectedMonthFilter != "ALL")
+            {
+                var parts = selectedMonthFilter.Split('-');
+                int targetYear = int.Parse(parts[0]);
+                int targetMonth = int.Parse(parts[1]);
+
+                // جداسازی رکوردها و روزهای غیرتعطیل ماه در تقویم شمسی
+                if (calendarType == "Persian")
+                {
+                    var pc = new System.Globalization.PersianCalendar();
+                    monthlyRecords = allRecords.Where(a => pc.GetYear(a.ClockInTime!.Value) == targetYear
+                        && pc.GetMonth(a.ClockInTime!.Value) == targetMonth).ToList();
+
+                    int daysInMonth = pc.GetDaysInMonth(targetYear, targetMonth);
+                    for (int day = 1; day <= daysInMonth; day++)
+                    {
+                        DateTime dt = pc.ToDateTime(targetYear, targetMonth, day, 12, 0, 0, 0);
+                        if (!offDaysList.Contains(dt.DayOfWeek.ToString()) && !specialHolidayDates.Contains(dt.ToString("yyyy-MM-dd")))
+                            expectedWorkingDays++;
+                    }
+                }
+                // جداسازی رکوردها و روزهای غیرتعطیل ماه در تقویم هجری قمری
+                else if (calendarType == "Hijri")
+                {
+                    var hc = new System.Globalization.HijriCalendar();
+                    monthlyRecords = allRecords.Where(a => hc.GetYear(a.ClockInTime!.Value) == targetYear
+                        && hc.GetMonth(a.ClockInTime!.Value) == targetMonth).ToList();
+
+                    int daysInMonth = hc.GetDaysInMonth(targetYear, targetMonth);
+                    for (int day = 1; day <= daysInMonth; day++)
+                    {
+                        DateTime dt = hc.ToDateTime(targetYear, targetMonth, day, 12, 0, 0, 0);
+                        if (!offDaysList.Contains(dt.DayOfWeek.ToString()) && !specialHolidayDates.Contains(dt.ToString("yyyy-MM-dd")))
+                            expectedWorkingDays++;
+                    }
+                }
+                // جداسازی رکوردها و روزهای غیرتعطیل ماه در تقویم میلادی
+                else
+                {
+                    monthlyRecords = allRecords.Where(a => a.ClockInTime!.Value.Year == targetYear
+                        && a.ClockInTime!.Value.Month == targetMonth).ToList();
+
+                    int daysInMonth = DateTime.DaysInMonth(targetYear, targetMonth);
+                    for (int day = 1; day <= daysInMonth; day++)
+                    {
+                        DateTime dt = new DateTime(targetYear, targetMonth, day);
+                        if (!offDaysList.Contains(dt.DayOfWeek.ToString()) && !specialHolidayDates.Contains(dt.ToString("yyyy-MM-dd")))
+                            expectedWorkingDays++;
+                    }
+                }
+            }
+            else
+            {
+                // در حالت انتخاب همه ماه‌ها، تمام رکوردها لحاظ شده و کل روزهای ماه صفر می‌ماند تا فقط روزهای کارکرد نمایش داده شود
+                monthlyRecords = allRecords;
+                expectedWorkingDays = 0;
+            }
+
+            double totalRegularMinutes = 0;
+            double totalOvertimeMinutes = 0;
+            double totalDeficitMinutes = 0;
+            var workedDates = new HashSet<DateTime>();
+
+            // پیمایش رکوردهای انتخاب‌شده جهت محاسبه دقایق موظفی، اضافه کاری و کسری کار
+            foreach (var rec in monthlyRecords)
+            {
+                DateTime clockIn = rec.ClockInTime!.Value;
+                DateTime clockOut = rec.ClockOutTime ?? DateTime.Now;
+                double totalDuration = (clockOut - clockIn).TotalMinutes;
+
+                // نادیده گرفتن ردیف‌های با کارکرد صفر
+                if (totalDuration <= 0)
+                    continue;
+
+                // ثبت تاریخ روز دارای کارکرد مفید
+                workedDates.Add(clockIn.Date);
+
+                // احتساب کل زمان کارکرد روزهای تعطیل هفتگی یا تعطیلات خاص تقویم به عنوان ۱۰۰٪ اضافه کاری
+                bool isHoliday = offDaysList.Contains(clockIn.DayOfWeek.ToString()) || specialHolidayDates.Contains(clockIn.ToString("yyyy-MM-dd"));
+                if (isHoliday)
+                {
+                    if (isOvertimeEnabled)
+                    {
+                        totalOvertimeMinutes += totalDuration;
+                    }
+                    continue;
+                }
+
+                DateTime regularStartThreshold = clockIn.Date.Add(regStart);
+                DateTime regularEndThreshold = clockIn.Date.Add(regEnd);
+
+                // محاسبه اضافه کاری پیش از شروع رسمی شیفت
+                if (isOvertimeEnabled && clockIn < regularStartThreshold)
+                {
+                    var endOfEarlyOvertime = clockOut < regularStartThreshold ? clockOut : regularStartThreshold;
+                    totalOvertimeMinutes += (endOfEarlyOvertime - clockIn).TotalMinutes;
+                }
+
+                // محاسبه کارکرد عادی در بازه مجاز ساعت موظفی
+                DateTime effectiveIn = clockIn < regularStartThreshold ? regularStartThreshold : clockIn;
+                DateTime effectiveOut = clockOut > regularEndThreshold ? regularEndThreshold : clockOut;
+                double dayRegularMinutes = 0;
+                if (effectiveIn < effectiveOut)
+                {
+                    dayRegularMinutes = (effectiveOut - effectiveIn).TotalMinutes;
+                    totalRegularMinutes += dayRegularMinutes;
+                }
+
+                // محاسبه کسری کار برای روزهایی که کارکرد واقعی انجام شده است
+                if (isOvertimeEnabled && rec.ClockOutTime.HasValue && dayRegularMinutes > 0 && dayRegularMinutes < maxExpectedRegularMinutes)
+                {
+                    totalDeficitMinutes += (maxExpectedRegularMinutes - dayRegularMinutes);
+                }
+
+                // محاسبه اضافه کاری پس از پایان رسمی شیفت
+                if (isOvertimeEnabled && clockOut > regularEndThreshold)
+                {
+                    DateTime effectiveOvertimeStart = clockIn > regularEndThreshold ? clockIn : regularEndThreshold;
+                    totalOvertimeMinutes += (clockOut - effectiveOvertimeStart).TotalMinutes;
+                }
+            }
+
+            // اعمال تهاتر کسری کار از اضافه کاری در صورت فعال بودن اضافه کاری و رسیدن به آستانه
+            if (isOvertimeEnabled && totalDeficitMinutes >= thresholdMinutes)
+            {
+                double compensation = Math.Min(totalOvertimeMinutes, totalDeficitMinutes);
+                totalOvertimeMinutes -= compensation;
+                totalRegularMinutes += compensation;
+            }
+            else if (!isOvertimeEnabled)
+            {
+                // صفر کردن کامل اضافه کاری در صورت غیرفعال بودن در تنظیمات
+                totalOvertimeMinutes = 0;
+            }
+
+            // محاسبه جمع کل (مجموع ساعات موظفی و اضافه کاری)
+            double combinedMinutes = totalRegularMinutes + totalOvertimeMinutes;
+
+            // بازگرداندن خروجی نهایی قالب‌بندی‌شده به صفحه کارنامه
+            return new WorkReportSummary
+            {
+                RegularHours = $"{(int)(totalRegularMinutes / 60):00}:{(int)(totalRegularMinutes % 60):00}",
+                OvertimeHours = $"{(int)(totalOvertimeMinutes / 60):00}:{(int)(totalOvertimeMinutes % 60):00}",
+                TotalCombinedHours = $"{(int)(combinedMinutes / 60):00}:{(int)(combinedMinutes % 60):00}",
+                WorkedDays = workedDates.Count,
+                ExpectedWorkingDaysInMonth = expectedWorkingDays
+            };
+        }
+
 
     }
 }

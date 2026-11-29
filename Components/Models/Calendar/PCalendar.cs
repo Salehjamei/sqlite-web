@@ -260,7 +260,15 @@ namespace sqlite_web.Components.Models.Calendar
                 { "PCal_AdminPanel_ManualOutTimeLabel", new Dictionary<string, string> { { "fa", "ساعت خروج:" }, { "en", "Clock-Out Time:" }, { "tr", "Çıkış Saati:" }, { "ar", "وقت الخروج:" } } },
                 { "PCal_AdminPanel_ManualApplyChangesBtn", new Dictionary<string, string> { { "fa", "اعمال تغییرات" }, { "en", "Apply Changes" }, { "tr", "Değişiklikleri Uygula" }, { "ar", "تطبيق التغييرات" } } },
                 { "PCal_AdminPanel_ManualSubmitBtn", new Dictionary<string, string> { { "fa", "ثبت ساعت تردد" }, { "en", "Save Attendance" }, { "tr", "Geçiş Saatini Kaydet" }, { "ar", "حفظ وقت الحضور" } } },
+                { "PCal_AdminPanel_FullDaysLabel", new Dictionary<string, string> { { "fa", "تمام روز" }, { "en", "Full Days" }, { "tr", "Toplam Gün" }, { "ar", "إجمالي الأيام" } } },
+                { "PCal_AdminPanel_TotalCombinedLabel", new Dictionary<string, string> { { "fa", "جمع کل" }, { "en", "Total" }, { "tr", "Toplam" }, { "ar", "المجموع" } } },
+                { "PCal_Settings_MonthDaysStripHint", new Dictionary<string, string> { { "fa", "انتخاب سریع روزهای ماه با کلیک یا فلش‌ها:" }, { "en", "Quick toggle month days via click or arrows:" }, { "tr", "Ayın günlerini tıklayarak veya oklarla seçin:" }, { "ar", "تحديد أيام الشهر بسرعة بالنقر أو الأسهم:" } } },
+                { "PCal_Settings_RegisteredHolidaysList", new Dictionary<string, string> { { "fa", "روزهای تعطیل خاص ثبت‌شده:" }, { "en", "Registered Special Holidays:" }, { "tr", "Kayıtlı Özel Tatiller:" }, { "ar", "أيام العطل الخاصة المسجلة:" } } },
+                { "PCal_Settings_DoneHolidaysBtn", new Dictionary<string, string> { { "fa", "تایید و بازگشت به تنظیمات" }, { "en", "Done & Return" }, { "tr", "Tamam ve Dön" }, { "ar", "تأكيد والعودة" } } },
+                { "PCal_Settings_SpecialHolidaysTitle", new Dictionary<string, string> { { "fa", "روزهای تعطیل خاص از تقویم (۱۰۰٪ اضافه کاری):" }, { "en", "Special Calendar Holidays (100% Overtime):" }, { "tr", "Özel Takvim Tatilleri (%100 Fazla Mesai):" }, { "ar", "أيام العطل الخاصة من التقويم (١٠٠٪ عمل إضافي):" } } },
+                { "PCal_Settings_AddHolidayBtn", new Dictionary<string, string> { { "fa", "افزودن" }, { "en", "Add" }, { "tr", "Ekle" }, { "ar", "إضافة" } } },
                 { "PCal_Settings_EnableOvertimeLabel", new Dictionary<string, string> { { "fa", "محاسبه اضافه کاری" }, { "en", "Calculate Overtime" }, { "tr", "Fazla Mesai Hesapla" }, { "ar", "احتساب العمل الإضافي" } } },
+                { "PCal_Common_All", new Dictionary<string, string> { { "fa", "همه" }, { "en", "All" }, { "tr", "Tümü" }, { "ar", "الكل" } } },
                 { "EmpFormAddTitle", new Dictionary<string, string> { { "fa", "کارمند جدید" }, { "en", "New Employee" }, { "tr", "Yeni Personel" }, { "ar", "موظف جديد" } } },
                 { "EmpLabelName", new Dictionary<string, string> { { "fa", "نام و نام خانوادگی:" }, { "en", "Full Name:" }, { "tr", "Adı Soyadı:" }, { "ar", "الاسم الكامل:" } } },
                 { "EmpLabelCode", new Dictionary<string, string> { { "fa", "کد ملی / شناسایی (حداقل ۱۰ رقم):" }, { "en", "National / ID Code (Min 10 Digits):" }, { "tr", "Kimlik / Personel No (En az 10 Haneli):" }, { "ar", "الرقم الوطني / التعريفي (١٠ أرقام على الأقل):" } } },
@@ -608,7 +616,8 @@ namespace sqlite_web.Components.Models.Calendar
         {
             int y = int.Parse(year);
             int m = int.Parse(month);
-            int d = int.Parse(day);
+            int maxDays = GetDaysInMonthDynamic(year, month);
+            int d = Math.Clamp(int.Parse(day), 1, maxDays);
             var timeParts = timeStr.Split(':');
             int hour = int.Parse(timeParts[0]);
             int minute = int.Parse(timeParts[1]);
@@ -625,5 +634,43 @@ namespace sqlite_web.Components.Models.Calendar
             }
             return new DateTime(y, m, d, hour, minute, 0);
         }
+        // محاسبه تعداد روزهای واقعی ماه انتخاب‌شده بر اساس تقویم فعال سیستم (۲۸، ۲۹، ۳۰ یا ۳۱ روز)
+        public int GetDaysInMonthDynamic(string yearStr, string monthStr)
+        {
+            try
+            {
+                int y = int.Parse(yearStr);
+                int m = int.Parse(monthStr);
+
+                if (CalendarType == "Persian")
+                    return new PersianCalendar().GetDaysInMonth(y, m);
+
+                if (CalendarType == "Hijri")
+                    return new HijriCalendar().GetDaysInMonth(y, m);
+
+                return DateTime.DaysInMonth(y, m);
+            }
+            catch
+            {
+                return 30;
+            }
+        }
+
+        // استخراج نام روز هفته برای یک روز مشخص در سال و ماه انتخاب‌شده بر اساس تقویم و زبان فعال
+        public string GetDayNameForMonthDay(string yearStr, string monthStr, int dayNumber)
+        {
+            try
+            {
+                int maxDays = GetDaysInMonthDynamic(yearStr, monthStr);
+                int safeDay = Math.Clamp(dayNumber, 1, maxDays);
+                DateTime dt = ParseFormFieldsToDateTime(yearStr, monthStr, safeDay.ToString("D2"), "12:00");
+                return GetDynamicDayName(dt);
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
+
     }
 }

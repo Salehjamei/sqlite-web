@@ -76,7 +76,7 @@ namespace sqlite_web.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Admins");
+                    b.ToTable("Admins", (string)null);
                 });
 
             modelBuilder.Entity("sqlite_web.Components.Models.Admin.WorkSettings", b =>
@@ -110,9 +110,13 @@ namespace sqlite_web.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("SpecialHolidays")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
-                    b.ToTable("WorkSettings");
+                    b.ToTable("WorkSettings", (string)null);
                 });
 
             modelBuilder.Entity("sqlite_web.Components.Models.AdminNotificationLog", b =>
@@ -188,7 +192,7 @@ namespace sqlite_web.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("AdminNotificationLogs");
+                    b.ToTable("AdminNotificationLogs", (string)null);
                 });
 
             modelBuilder.Entity("sqlite_web.Components.Models.AllowedLocation", b =>
@@ -231,7 +235,7 @@ namespace sqlite_web.Migrations
 
                     b.HasIndex("AllowedSubCategory2Id");
 
-                    b.ToTable("AllowedLocations");
+                    b.ToTable("AllowedLocations", (string)null);
                 });
 
             modelBuilder.Entity("sqlite_web.Components.Models.Attendance", b =>
@@ -275,7 +279,7 @@ namespace sqlite_web.Migrations
 
                     b.HasIndex("EmployeeId");
 
-                    b.ToTable("Attendances");
+                    b.ToTable("Attendances", (string)null);
                 });
 
             modelBuilder.Entity("sqlite_web.Components.Models.AttendanceEditLog", b =>
@@ -317,7 +321,7 @@ namespace sqlite_web.Migrations
 
                     b.HasIndex("AttendanceId");
 
-                    b.ToTable("AttendanceEditLogs");
+                    b.ToTable("AttendanceEditLogs", (string)null);
                 });
 
             modelBuilder.Entity("sqlite_web.Components.Models.Employee", b =>
@@ -368,7 +372,7 @@ namespace sqlite_web.Migrations
 
                     b.HasIndex("SubCategory2Id");
 
-                    b.ToTable("Employees");
+                    b.ToTable("Employees", (string)null);
                 });
 
             modelBuilder.Entity("sqlite_web.Components.Models.PersonnelCategory", b =>
@@ -392,7 +396,7 @@ namespace sqlite_web.Migrations
 
                     b.HasIndex("ParentId");
 
-                    b.ToTable("PersonelCategorys");
+                    b.ToTable("PersonelCategorys", (string)null);
                 });
 
             modelBuilder.Entity("sqlite_web.Components.Models.AllowedLocation", b =>

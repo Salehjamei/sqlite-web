@@ -4,11 +4,6 @@
 @using sqlite_web.Components.Modules
 @using sqlite_web.Services
 @inherits sqlite_web.Components.AppBaseComponent
-
-<div class="container mt-2 modal-animation-fade" dir="rtl" style="text-align: right; font-family: Tahoma; max-width: 100%; padding-left: 15px; padding-right: 15px;" @onclick="CloseAllMobileDropdowns">
-
-    <div class="container mt-2 modal-animation-fade" dir="rtl" style="text-align: right; font-family: Tahoma; max-width: 100%; padding-left: 15px; padding-right: 15px;" @onclick="CloseAllMobileDropdowns">
-
         <div class="container mt-2 modal-animation-fade" dir="rtl" style="text-align: right; font-family: Tahoma; max-width: 100%; padding-left: 15px; padding-right: 15px;" @onclick="CloseAllMobileDropdowns">
 
             @* پایش اصالت سشن: اگر ادمین آنلاین مجاز نیست *@
@@ -274,9 +269,13 @@
 
                             <div class="card-body p-2 p-md-3" style="overflow-y: auto; direction: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "rtl" : "ltr"); text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left");">
 
-                                @* کادر فیلتر ماهانه و گزارش تفکیکی کارکرد موظف و اضافه کاری *@
+                                @* کادر فیلتر ماهانه و ۴ کادر تفکیکی موظف، تمام روز، اضافه کار و جمع کل *@
+                                @{
+                                    bool isOvertimeActive = AdminState.CurrentSettings?.EnableOvertimeCalculation ?? true;
+                                }
                                 <div class="row mb-2 mb-md-3 g-2 align-items-center">
-                                    <div class="col-md-4 col-12">
+                                    @* انتخاب ماه کارکرد *@
+                                    <div class="col-12">
                                         <div class="input-group input-group-sm">
                                             <label class="input-group-text bg-secondary text-white small" style="font-size: 11px;">@CalendarManager.Translate("PCal_AdminPanel_SelectMonthLabel")</label>
                                             <select class="form-select text-center fw-bold" style="font-size: 11px; padding: 2px;" value="@SelectedMonthFilter" @onchange="OnMonthSelectorChanged">
@@ -291,20 +290,43 @@
                                         </div>
                                     </div>
 
-                                    <div class="col-md-4 col-6">
-                                        <div class="p-1.5 border rounded text-center bg-white shadow-sm d-flex align-items-center justify-content-center gap-1" style="border-left: 4px solid #0d6efd !important;">
+                                    @* کادر اول: مجموع ساعات موظفی *@
+                                    <div class="col-md-3 col-6">
+                                        <div class="p-1.5 border rounded text-center bg-white shadow-sm d-flex flex-wrap align-items-center justify-content-center gap-1" style="border-left: 4px solid #0d6efd !important;">
                                             <span class="fw-bold text-muted" style="font-size: 10.5px;">@CalendarManager.Translate("PCal_AdminPanel_RegularLabel")</span>
-                                            <span class="badge bg-primary fw-bold" style="font-size: 11.5px;">@TotalRegularHours</span>
+                                            <span class="badge bg-primary fw-bold font-monospace" style="font-size: 11px;">@TotalRegularHours</span>
                                         </div>
                                     </div>
 
-                                    <div class="col-md-4 col-6">
-                                        <div class="p-1.5 border rounded text-center bg-white shadow-sm d-flex align-items-center justify-content-center gap-1" style="border-left: 4px solid #ffc107 !important;">
+                                    @* کادر دوم: روزهای کارکرد از کل روزهای کاری ماه (یا فقط روزهای کارکرد در حالت همه ماه‌ها) *@
+                                    <div class="col-md-3 col-6">
+                                        <div class="p-1.5 border rounded text-center bg-white shadow-sm d-flex flex-wrap align-items-center justify-content-center gap-1" style="border-left: 4px solid #198754 !important;">
+                                            <span class="fw-bold text-muted" style="font-size: 10.5px;">@CalendarManager.Translate("PCal_AdminPanel_FullDaysLabel"):</span>
+                                            <span class="badge bg-success fw-bold font-monospace" style="font-size: 11px;">
+                                                @(TotalExpectedMonthDays > 0 ? $"{TotalWorkedDays} / {TotalExpectedMonthDays}" : $"{TotalWorkedDays}")
+                                            </span>
+                                        </div>
+                                    </div>
+
+
+                                    @* کادر سوم: مجموع اضافه کاری (کمرنگ در صورت غیرفعال بودن در تنظیمات) *@
+                                    <div class="col-md-3 col-6">
+                                        <div class="p-1.5 border rounded text-center bg-white shadow-sm d-flex flex-wrap align-items-center justify-content-center gap-1"
+                                             style="border-left: 4px solid @(isOvertimeActive ? "#ffc107" : "#adb5bd") !important; opacity: @(isOvertimeActive ? "1" : "0.42");">
                                             <span class="fw-bold text-muted" style="font-size: 10.5px;">@CalendarManager.Translate("PCal_AdminPanel_OvertimeLabel")</span>
-                                            <span class="badge bg-warning text-dark fw-bold" style="font-size: 11.5px;">@TotalOvertimeHours</span>
+                                            <span class="badge @(isOvertimeActive ? "bg-warning text-dark" : "bg-secondary text-white") fw-bold font-monospace" style="font-size: 11px;">@TotalOvertimeHours</span>
+                                        </div>
+                                    </div>
+
+                                    @* کادر چهارم: جمع کل کارکرد (مجموع ساعات موظفی و اضافه کاری) *@
+                                    <div class="col-md-3 col-6">
+                                        <div class="p-1.5 border rounded text-center bg-white shadow-sm d-flex flex-wrap align-items-center justify-content-center gap-1" style="border-left: 4px solid #212529 !important;">
+                                            <span class="fw-bold text-muted" style="font-size: 10.5px;">@CalendarManager.Translate("PCal_AdminPanel_TotalCombinedLabel"):</span>
+                                            <span class="badge bg-dark text-warning fw-bold font-monospace" style="font-size: 11px;">@TotalCombinedHours</span>
                                         </div>
                                     </div>
                                 </div>
+
 
                                 @* دکمه باز کردن مودال ثبت دستی تردد *@
                                 @if (canEditPerm)
@@ -336,6 +358,7 @@
                                                 TimeSpan localRegStartField = localSettingsData != null ? TimeSpan.Parse(localSettingsData.RegularStartTime) : TimeSpan.FromHours(7);
                                                 TimeSpan localRegEndField = localSettingsData != null ? TimeSpan.Parse(localSettingsData.RegularEndTime) : TimeSpan.FromHours(17).Add(TimeSpan.FromMinutes(30));
                                                 var localOffDaysListField = localSettingsData != null ? localSettingsData.OffDaysOfWeek.Split(',').ToList() : new List<string> { "Saturday", "Sunday" };
+                                                var localSpecialHolidaysField = (localSettingsData?.SpecialHolidays ?? string.Empty).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(d => d.Trim()).ToHashSet();
 
                                                 List<sqlite_web.Components.Models.Attendance> displayRecords = new List<sqlite_web.Components.Models.Attendance>();
 
@@ -389,7 +412,7 @@
                                                         bool isFullDayAutoExit = att.ClockOutTime.HasValue && att.ClockOutTime.Value.ToString("HH:mm") == "23:59";
 
                                                         bool hasOvertime = false;
-                                                        if (localOffDaysListField.Contains(clockIn.DayOfWeek.ToString()))
+                                                        if (localOffDaysListField.Contains(clockIn.DayOfWeek.ToString()) || localSpecialHolidaysField.Contains(clockIn.ToString("yyyy-MM-dd")))
                                                         {
                                                             hasOvertime = (clockOut - clockIn).TotalMinutes > 0;
                                                         }
@@ -410,7 +433,7 @@
                                                             </td>
 
                                                             <td style="font-size: 11px; text-align: center; padding: 4px 2px; direction: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "rtl" : "ltr"); vertical-align: middle;">
-                                                                @CalendarManager.Translate("PCal_AdminPanel_LabelClockIn") @att.ClockInTime!.Value.ToString("HH:mm")                                                             
+                                                                @CalendarManager.Translate("PCal_AdminPanel_LabelClockIn") @att.ClockInTime!.Value.ToString("HH:mm")
 
                                                                 @if (isFullDayAutoExit)
                                                                 {
@@ -461,14 +484,15 @@
                                                                 </div>
 
 
-                                                                @if (att.ClockOutTime.HasValue && !isFullDayAutoExit && hasOvertime)
+                                                                @if (isOvertimeActive && att.ClockOutTime.HasValue && !isFullDayAutoExit && hasOvertime)
                                                                 {
                                                                     <span class="text-success ms-1" style="font-size: 13px; font-weight: bold;" title="@CalendarManager.Translate("PCal_AdminPanel_OvertimeAchievedTitle")">🔷</span>
                                                                 }
-                                                                else if (!att.ClockOutTime.HasValue && hasOvertime)
+                                                                else if (isOvertimeActive && !att.ClockOutTime.HasValue && hasOvertime)
                                                                 {
                                                                     <span class="text-success ms-1" style="font-size: 11px; font-weight: bold;" title="@CalendarManager.Translate("PCal_AdminPanel_ActiveOvertimeTitle")">🟩</span>
                                                                 }
+
                                                             </td>
 
                                                             <td class="@(att.ClockOutTime == null ? "text-warning fw-bold" : "text-success fw-bold")" style="font-size: 11px; padding: 4px 2px; vertical-align: middle;">
@@ -527,6 +551,8 @@
                 @* مودال ثبت دستی و ویرایش ساعت کاری پرسنل *@
                 @if (showManualAddModal && selectedEmployee != null)
                 {
+                    int maxDaysInManualMonth = CalendarManager!.GetDaysInMonthDynamic(CalendarManager.ManualInYear, CalendarManager.ManualInMonth);
+
                     <div style="position: fixed !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important; width: 100% !important; height: 100vh !important; background-color: rgba(0, 0, 0, 0.6) !important; z-index: 999999 !important; display: flex !important; justify-content: center !important; align-items: center !important; padding: 15px !important;" @onmousedown="CloseManualAddModal">
                         <div class="modal-animation-fade" style="background: #ffffff !important; border-radius: 8px !important; width: 100% !important; max-width: 430px !important; box-shadow: 0 12px 35px rgba(0, 0, 0, 0.3) !important; display: flex !important; flex-direction: column !important; overflow: hidden !important;" @onclick:stopPropagation @onmousedown:stopPropagation>
 
@@ -544,12 +570,13 @@
                                     </div>
                                 }
 
+                                @* انتخاب تاریخ ورود (سال، ماه و روز واقعی همان ماه همراه با نام روز هفته) *@
                                 <div class="mb-2.5">
                                     <label class="form-label text-muted small mb-1">@CalendarManager.Translate("PCal_AdminPanel_ManualInDateLabel")</label>
                                     <div class="input-group input-group-sm gap-1" style="direction: ltr;">
                                         <select class="form-select text-center fw-bold" disabled="@isAttEditMode"
                                                 value="@CalendarManager!.ManualInYear"
-                                                @onchange='(e) => { CalendarManager.ManualInYear = e.Value?.ToString(); CalendarManager.ManualOutYear = e.Value?.ToString(); }'>
+                                                @onchange='(e) => { CalendarManager.ManualInYear = e.Value?.ToString() ?? CalendarManager.ManualInYear; CalendarManager.ManualOutYear = CalendarManager.ManualInYear; int mMax = CalendarManager.GetDaysInMonthDynamic(CalendarManager.ManualInYear, CalendarManager.ManualInMonth); if (int.TryParse(CalendarManager.ManualInDay, out int dVal) && dVal > mMax) { CalendarManager.ManualInDay = mMax.ToString("D2"); CalendarManager.ManualOutDay = CalendarManager.ManualInDay; } }'>
                                             @foreach (var y in CalendarManager.GetFormYears())
                                             {
                                                 <option value="@y">@y</option>
@@ -557,7 +584,7 @@
                                         </select>
                                         <select class="form-select text-center fw-bold" disabled="@isAttEditMode"
                                                 value="@CalendarManager!.ManualInMonth"
-                                                @onchange='(e) => { CalendarManager.ManualInMonth = e.Value?.ToString(); CalendarManager.ManualOutMonth = e.Value?.ToString(); }'>
+                                                @onchange='(e) => { CalendarManager.ManualInMonth = e.Value?.ToString() ?? CalendarManager.ManualInMonth; CalendarManager.ManualOutMonth = CalendarManager.ManualInMonth; int mMax = CalendarManager.GetDaysInMonthDynamic(CalendarManager.ManualInYear, CalendarManager.ManualInMonth); if (int.TryParse(CalendarManager.ManualInDay, out int dVal) && dVal > mMax) { CalendarManager.ManualInDay = mMax.ToString("D2"); CalendarManager.ManualOutDay = CalendarManager.ManualInDay; } }'>
                                             @foreach (var m in CalendarManager.GetFormMonths())
                                             {
                                                 <option value="@m.Key">@m.Value</option>
@@ -565,21 +592,24 @@
                                         </select>
                                         <select class="form-select text-center fw-bold" disabled="@isAttEditMode"
                                                 value="@CalendarManager!.ManualInDay"
-                                                @onchange='(e) => { CalendarManager.ManualInDay = e.Value?.ToString(); CalendarManager.ManualOutDay = e.Value?.ToString(); }'>
-                                            @for (int i = 1; i <= 31; i++)
+                                                @onchange='(e) => { CalendarManager.ManualInDay = e.Value?.ToString() ?? CalendarManager.ManualInDay; CalendarManager.ManualOutDay = CalendarManager.ManualInDay; }'>
+                                            @for (int i = 1; i <= maxDaysInManualMonth; i++)
                                             {
                                                 var d = i.ToString("D2");
-                                                <option value="@d">@d</option>
+                                                string dName = CalendarManager.GetDayNameForMonthDay(CalendarManager.ManualInYear, CalendarManager.ManualInMonth, i);
+                                                <option value="@d">@d (@dName)</option>
                                             }
                                         </select>
                                     </div>
                                 </div>
 
+                                @* کادر ساعت ورود *@
                                 <div class="mb-2.5">
                                     <label class="form-label text-muted small mb-1">@CalendarManager.Translate("PCal_AdminPanel_ManualInTimeLabel")</label>
                                     <input type="text" @bind="manualInTime" class="form-control form-control-sm text-center font-monospace" placeholder="07:00" style="font-size: 13px;" />
                                 </div>
 
+                                @* نمایش تاریخ خروج همگام با تاریخ ورود *@
                                 <div class="mb-2.5">
                                     <label class="form-label text-muted small mb-1">@CalendarManager.Translate("PCal_AdminPanel_ManualOutDateLabel")</label>
                                     <div class="input-group input-group-sm gap-1" style="direction: ltr;">
@@ -596,20 +626,23 @@
                                             }
                                         </select>
                                         <select class="form-select text-center fw-bold text-muted bg-light" disabled="true" @bind="CalendarManager!.ManualOutDay">
-                                            @for (int i = 1; i <= 31; i++)
+                                            @for (int i = 1; i <= maxDaysInManualMonth; i++)
                                             {
                                                 var d = i.ToString("D2");
-                                                <option value="@d">@d</option>
+                                                string dName = CalendarManager.GetDayNameForMonthDay(CalendarManager.ManualOutYear, CalendarManager.ManualOutMonth, i);
+                                                <option value="@d">@d (@dName)</option>
                                             }
                                         </select>
                                     </div>
                                 </div>
 
+                                @* کادر ساعت خروج *@
                                 <div class="mb-3">
                                     <label class="form-label text-muted small mb-1">@CalendarManager.Translate("PCal_AdminPanel_ManualOutTimeLabel")</label>
                                     <input type="text" @bind="manualOutTime" class="form-control form-control-sm text-center font-monospace" placeholder="17:30" style="font-size: 13px;" />
                                 </div>
 
+                                @* دکمه‌های ثبت یا انصراف *@
                                 <div class="d-flex gap-2 mt-2 border-top pt-3">
                                     @if (isAttEditMode)
                                     {
@@ -739,7 +772,7 @@
                 @* مودال تنظیمات قوانین کاری و محاسبات سرور *@
                 @if (showSettingsModal)
                 {
-                    <div style="position: fixed !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important; width: 100% !important; height: 100vh !important; background-color: rgba(0, 0, 0, 0.6) !important; z-index: 2005 !important; display: flex !important; justify-content: center !important; align-items: center !important; padding: 15px !important;" @onmousedown="() => showSettingsModal = false">
+                    <div style="position: fixed !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important; width: 100% !important; height: 100vh !important; background-color: rgba(0, 0, 0, 0.6) !important; z-index: 2005 !important; display: flex !important; justify-content: center !important; align-items: center !important; padding: 15px !important;" @onmousedown="() => { if (!showSpecialHolidaysModal) showSettingsModal = false; }">
 
                         <div class="modal-animation-fade" style="background: #ffffff !important; border-radius: 8px !important; width: 100% !important; max-width: 440px !important; box-shadow: 0 12px 35px rgba(0, 0, 0, 0.3) !important; display: flex !important; flex-direction: column !important; overflow: hidden;" @onclick:stopPropagation @onmousedown:stopPropagation>
 
@@ -747,151 +780,168 @@
                                 <h5 class="m-0" style="font-size: 14px; font-weight: bold;">@CalendarManager.Translate("SettingsTitle")</h5>
                                 <button type="button" class="btn-close btn-close-white" @onclick="() => showSettingsModal = false"></button>
                             </div>
-
                             <div class="p-3" style="direction: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "rtl" : "ltr"); text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left"); font-family: Tahoma;">
-                                <form @onsubmit="SaveSettingsData" @onsubmit:preventDefault>
 
-                                    <div class="row g-2 mb-3">
-                                        <div class="col-6">
-                                            <label class="form-label text-muted small mb-1">@CalendarManager.Translate("StartTime")</label>
-                                            <input type="text" @bind="settingsStartTime" class="form-control form-control-sm text-center font-monospace" placeholder="07:00" style="font-size: 13px;" />
-                                        </div>
-                                        <div class="col-6">
-                                            <label class="form-label text-muted small mb-1">@CalendarManager.Translate("EndTime")</label>
-                                            <input type="text" @bind="settingsEndTime" class="form-control form-control-sm text-center font-monospace" placeholder="17:30" style="font-size: 13px;" />
-                                        </div>
+                                @* تنظیم ساعت شروع و پایان موظفی با ذخیره آنی هنگام تغییر مقدار *@
+                                <div class="row g-2 mb-3">
+                                    <div class="col-6">
+                                        <label class="form-label text-muted small mb-1">@CalendarManager.Translate("StartTime")</label>
+                                        <input type="text"
+                                               value="@settingsStartTime"
+                                               @onchange="async (e) => { settingsStartTime = e.Value?.ToString() ?? settingsStartTime; await AutoSaveWorkSettingsAsync(); }"
+                                               class="form-control form-control-sm text-center font-monospace" placeholder="07:00" style="font-size: 13px;" />
                                     </div>
-
-                                    <div class="mb-3">
-                                        <label class="form-label text-muted small mb-1">System Language / زبان سیستم (Kalıcı):</label>
-                                        <div class="btn-group btn-group-sm w-100" role="group" style="direction: ltr;">
-                                            <button type="button" class="btn @(CurrentLanguage == "tr" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
-                                                    @onclick='() => SetSystemLanguage("tr")' style="font-size: 11px; padding: 6px;">
-                                                Türkçe
-                                            </button>
-                                            <button type="button" class="btn @(CurrentLanguage == "en" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
-                                                    @onclick='() => SetSystemLanguage("en")' style="font-size: 11px; padding: 6px;">
-                                                English
-                                            </button>
-                                            <button type="button" class="btn @(CurrentLanguage == "fa" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
-                                                    @onclick='() => SetSystemLanguage("fa")' style="font-size: 11px; padding: 6px;">
-                                                فارسی
-                                            </button>
-                                            <button type="button" class="btn @(CurrentLanguage == "ar" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
-                                                    @onclick='() => SetSystemLanguage("ar")' style="font-size: 11px; padding: 6px;">
-                                                العربية
-                                            </button>
-                                        </div>
+                                    <div class="col-6">
+                                        <label class="form-label text-muted small mb-1">@CalendarManager.Translate("EndTime")</label>
+                                        <input type="text"
+                                               value="@settingsEndTime"
+                                               @onchange="async (e) => { settingsEndTime = e.Value?.ToString() ?? settingsEndTime; await AutoSaveWorkSettingsAsync(); }"
+                                               class="form-control form-control-sm text-center font-monospace" placeholder="17:30" style="font-size: 13px;" />
                                     </div>
+                                </div>
 
-                                    <div class="mb-3">
-                                        <label class="form-label text-muted small mb-1">@CalendarManager.Translate("CalendarLang")</label>
-                                        <div class="btn-group btn-group-sm w-100" role="group" style="direction: ltr;">
-                                            <button type="button" class="btn @(CalendarManager != null && CalendarManager.CalendarType == "Gregorian" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
-                                                    @onclick='() => SetCalendarType("Gregorian")' style="font-size: 11px; padding: 5px;">
-                                                Miladi
-                                            </button>
-                                            <button type="button" class="btn @(CalendarManager != null && CalendarManager.CalendarType == "Persian" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
-                                                    @onclick='() => SetCalendarType("Persian")' style="font-size: 11px; padding: 5px;">
-                                                تقویم شمسی
-                                            </button>
-                                            <button type="button" class="btn @(CalendarManager != null && CalendarManager.CalendarType == "Hijri" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
-                                                    @onclick='() => SetCalendarType("Hijri")' style="font-size: 11px; padding: 5px;">
-                                                التقويم الهجري
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    @* کادر تنظیم فعال بودن محاسبه اضافه کاری و آستانه تهاتر *@
-                                    <div class="mb-3 p-2 border rounded bg-light">
-                                        @* ردیف اول: عنوان محاسبه اضافه کاری و دکمه سوئیچ در دو سمت کادر *@
-                                        <div class="d-flex justify-content-between align-items-center pb-2 mb-2 border-bottom">
-                                            <label class="form-check-label fw-bold text-dark m-0" for="chkEnableOvertime" style="font-size: 11.5px; cursor: pointer;">
-                                                ⏱️ @CalendarManager.Translate("PCal_Settings_EnableOvertimeLabel")
-                                            </label>
-                                            <div class="form-check form-switch m-0">
-                                                <input class="form-check-input m-0" type="checkbox" id="chkEnableOvertime" style="cursor: pointer;" @bind="AdminState.CurrentSettings.EnableOvertimeCalculation" />
-                                            </div>
-                                        </div>
-
-                                        @* ردیف دوم: عنوان و کادر عددی آستانه تهاتر در یک خط *@
-                                        <div class="d-flex justify-content-between align-items-center gap-2">
-                                            <label class="form-label text-muted small m-0" style="font-size: 10.5px;">
-                                                @CalendarManager.Translate("ThresholdLabel")
-                                            </label>
-                                            <input type="number"
-                                                   disabled="@(!AdminState.CurrentSettings.EnableOvertimeCalculation)"
-                                                   @bind="AdminState.CurrentSettings.DeficitThresholdMinutes"
-                                                   class="form-control form-control-sm text-center fw-bold font-monospace flex-shrink-0"
-                                                   placeholder="15" min="0" max="120" style="width: 72px; height: 28px; font-size: 12px;" />
-                                        </div>
-
-                                        @* متن راهنمای نحوه محاسبه تهاتر *@
-                                        <div class="form-text text-muted mt-1" style="font-size: 9.5px; text-align: justify; line-height: 1.4;">
-                                            @CalendarManager.Translate("ThresholdHelp")
-                                        </div>
-                                    </div>
-
-
-
-                                    <div class="border-top pt-2 mb-2">
-                                        <h6 class="fw-bold text-dark mb-2" style="font-size: 12px;">@CalendarManager.Translate("OffDaysTitle")</h6>
-                                    </div>
-                                    <div class="p-2.5 border rounded bg-light mb-3" style="direction: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "rtl" : "ltr"); text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left");">
-                                        <div class="row g-2">
-                                            <div class="col-6">
-                                                <div class="form-check d-flex align-items-center gap-2 mb-1">
-                                                    <input class="form-check-input m-0" type="checkbox" id="offSat" checked="@selectedOffDays.Contains("Saturday")" @onchange='(e) => ToggleOffDaySelection("Saturday", e.Value)' />
-                                                    <label class="form-check-label small" for="offSat">@CalendarManager.Translate("Saturday") (Sat)</label>
-                                                </div>
-                                                <div class="form-check d-flex align-items-center gap-2 mb-1">
-                                                    <input class="form-check-input m-0" type="checkbox" id="offSun" checked="@selectedOffDays.Contains("Sunday")" @onchange='(e) => ToggleOffDaySelection("Sunday", e.Value)' />
-                                                    <label class="form-check-label small" for="offSun">@CalendarManager.Translate("Sunday") (Sun)</label>
-                                                </div>
-                                                <div class="form-check d-flex align-items-center gap-2 mb-1">
-                                                    <input class="form-check-input m-0" type="checkbox" id="offMon" checked="@selectedOffDays.Contains("Monday")" @onchange='(e) => ToggleOffDaySelection("Monday", e.Value)' />
-                                                    <label class="form-check-label small" for="offMon">@CalendarManager.Translate("Monday") (Mon)</label>
-                                                </div>
-                                                <div class="form-check d-flex align-items-center gap-2 mb-0">
-                                                    <input class="form-check-input m-0" type="checkbox" id="offTue" checked="@selectedOffDays.Contains("Tuesday")" @onchange='(e) => ToggleOffDaySelection("Tuesday", e.Value)' />
-                                                    <label class="form-check-label small" for="offTue">@CalendarManager.Translate("Tuesday") (Tue)</label>
-                                                </div>
-                                            </div>
-
-                                            <div class="col-6">
-                                                <div class="form-check d-flex align-items-center gap-2 mb-1">
-                                                    <input class="form-check-input m-0" type="checkbox" id="offWed" checked="@selectedOffDays.Contains("Wednesday")" @onchange='(e) => ToggleOffDaySelection("Wednesday", e.Value)' />
-                                                    <label class="form-check-label small" for="offWed">@CalendarManager.Translate("Wednesday") (Wed)</label>
-                                                </div>
-                                                <div class="form-check d-flex align-items-center gap-2 mb-1">
-                                                    <input class="form-check-input m-0" type="checkbox" id="offThu" checked="@selectedOffDays.Contains("Thursday")" @onchange='(e) => ToggleOffDaySelection("Thursday", e.Value)' />
-                                                    <label class="form-check-label small" for="offThu">@CalendarManager.Translate("Thursday") (Thu)</label>
-                                                </div>
-                                                <div class="form-check d-flex align-items-center gap-2 mb-0">
-                                                    <input class="form-check-input m-0" type="checkbox" id="offFri" checked="@selectedOffDays.Contains("Friday")" @onchange='(e) => ToggleOffDaySelection("Friday", e.Value)' />
-                                                    <label class="form-check-label small" for="offFri">@CalendarManager.Translate("Friday") (Fri)</label>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div class="d-flex gap-2 mt-2 border-top pt-3">
-                                        <button type="submit" class="btn btn-dark text-warning btn-sm flex-grow-1 fw-bold" style="font-size: 12px; height: 32px;">
-                                            @CalendarManager.Translate("SaveBtn")
+                                @* انتخاب زبان فعال رابط کاربری سیستم و ذخیره در حافظه مرورگر *@
+                                <div class="mb-3">
+                                    <label class="form-label text-muted small mb-1">System Language / زبان سیستم (Kalıcı):</label>
+                                    <div class="btn-group btn-group-sm w-100" role="group" style="direction: ltr;">
+                                        <button type="button" class="btn @(CurrentLanguage == "tr" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
+                                                @onclick='() => SetSystemLanguage("tr")' style="font-size: 11px; padding: 6px;">
+                                            Türkçe
                                         </button>
-                                        <button type="button" @onclick="() => showSettingsModal = false" class="btn btn-secondary btn-sm" style="font-size: 12px; height: 32px;">
-                                            @CalendarManager.Translate("CancelBtn")
+                                        <button type="button" class="btn @(CurrentLanguage == "en" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
+                                                @onclick='() => SetSystemLanguage("en")' style="font-size: 11px; padding: 6px;">
+                                            English
+                                        </button>
+                                        <button type="button" class="btn @(CurrentLanguage == "fa" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
+                                                @onclick='() => SetSystemLanguage("fa")' style="font-size: 11px; padding: 6px;">
+                                            فارسی
+                                        </button>
+                                        <button type="button" class="btn @(CurrentLanguage == "ar" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
+                                                @onclick='() => SetSystemLanguage("ar")' style="font-size: 11px; padding: 6px;">
+                                            العربية
                                         </button>
                                     </div>
+                                </div>
 
-                                </form>
+                                @* انتخاب نوع تقویم محاسباتی سیستم (میلادی، شمسی یا هجری قمری) *@
+                                <div class="mb-3">
+                                    <label class="form-label text-muted small mb-1">@CalendarManager.Translate("CalendarLang")</label>
+                                    <div class="btn-group btn-group-sm w-100" role="group" style="direction: ltr;">
+                                        <button type="button" class="btn @(CalendarManager != null && CalendarManager.CalendarType == "Gregorian" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
+                                                @onclick='() => SetCalendarType("Gregorian")' style="font-size: 11px; padding: 5px;">
+                                            Miladi
+                                        </button>
+                                        <button type="button" class="btn @(CalendarManager != null && CalendarManager.CalendarType == "Persian" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
+                                                @onclick='() => SetCalendarType("Persian")' style="font-size: 11px; padding: 5px;">
+                                            تقویم شمسی
+                                        </button>
+                                        <button type="button" class="btn @(CalendarManager != null && CalendarManager.CalendarType == "Hijri" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
+                                                @onclick='() => SetCalendarType("Hijri")' style="font-size: 11px; padding: 5px;">
+                                            التقويم الهجري
+                                        </button>
+                                    </div>
+                                </div>
+                                @* کادر تنظیم فعال بودن محاسبه اضافه کاری و آستانه تهاتر با ذخیره آنی *@
+                                <div class="mb-3 p-2 border rounded bg-light">
+                                    @* ردیف سوئیچ فعال یا غیرفعال کردن محاسبه اضافه کاری *@
+                                    <div class="d-flex justify-content-between align-items-center pb-2 mb-2 border-bottom">
+                                        <label class="form-check-label fw-bold text-dark m-0" for="chkEnableOvertime" style="font-size: 11.5px; cursor: pointer;">
+                                            ⏱️ @CalendarManager.Translate("PCal_Settings_EnableOvertimeLabel")
+                                        </label>
+                                        <div class="form-check form-switch m-0">
+                                            <input class="form-check-input m-0" type="checkbox" id="chkEnableOvertime" style="cursor: pointer;"
+                                                   checked="@AdminState.CurrentSettings.EnableOvertimeCalculation"
+                                                   @onchange="async (e) => { AdminState.CurrentSettings.EnableOvertimeCalculation = e.Value is bool b && b; await AutoSaveWorkSettingsAsync(); }" />
+                                        </div>
+                                    </div>
+
+                                    @* ردیف کادر عددی آستانه تهاتر کسری کار (غیرفعال در صورت خاموش بودن اضافه کاری) *@
+                                    <div class="d-flex justify-content-between align-items-center gap-2">
+                                        <label class="form-label text-muted small m-0" style="font-size: 10.5px;">
+                                            @CalendarManager.Translate("ThresholdLabel")
+                                        </label>
+                                        <input type="number"
+                                               disabled="@(!AdminState.CurrentSettings.EnableOvertimeCalculation)"
+                                               value="@AdminState.CurrentSettings.DeficitThresholdMinutes"
+                                               @onchange="async (e) => { if (int.TryParse(e.Value?.ToString(), out int minVal)) { AdminState.CurrentSettings.DeficitThresholdMinutes = minVal; await AutoSaveWorkSettingsAsync(); } }"
+                                               class="form-control form-control-sm text-center fw-bold font-monospace flex-shrink-0"
+                                               placeholder="15" min="0" max="120" style="width: 72px; height: 28px; font-size: 12px;" />
+                                    </div>
+
+                                    @* متن راهنمای نحوه محاسبه تهاتر *@
+                                    <div class="form-text text-muted mt-1" style="font-size: 9.5px; text-align: justify; line-height: 1.4;">
+                                        @CalendarManager.Translate("ThresholdHelp")
+                                    </div>
+                                </div>
+
+                                @* دکمه باز کردن مودال مستقل مدیریت روزهای تعطیل خاص تقویم *@
+                                <div class="border-top pt-2 mb-3">
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-dark w-100 fw-bold d-flex justify-content-between align-items-center py-2 px-3"
+                                            style="font-size: 11.5px;"
+                                            @onclick="OpenSpecialHolidaysModal">
+                                        <span>📅 @CalendarManager.Translate("PCal_Settings_SpecialHolidaysTitle")</span>
+                                        <span class="badge bg-warning text-dark font-monospace">@selectedSpecialHolidays.Count</span>
+                                    </button>
+                                </div>
+                                @* بخش تعیین روزهای تعطیل هفته (۱۰۰٪ اضافه کاری) با ذخیره آنی هنگام تیک زدن *@
+                                <div class="border-top pt-2 mb-2">
+                                    <h6 class="fw-bold text-dark mb-2" style="font-size: 12px;">@CalendarManager.Translate("OffDaysTitle")</h6>
+                                </div>
+                                <div class="p-2.5 border rounded bg-light mb-3" style="direction: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "rtl" : "ltr"); text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left");">
+                                    <div class="row g-2">
+                                        @* ستون اول روزهای هفته: شنبه تا سه‌شنبه *@
+                                        <div class="col-6">
+                                            <div class="form-check d-flex align-items-center gap-2 mb-1">
+                                                <input class="form-check-input m-0" type="checkbox" id="offSat" checked="@selectedOffDays.Contains("Saturday")" @onchange='(e) => ToggleOffDaySelectionAsync("Saturday", e.Value)' />
+                                                <label class="form-check-label small" for="offSat">@CalendarManager.Translate("Saturday") (Sat)</label>
+                                            </div>
+                                            <div class="form-check d-flex align-items-center gap-2 mb-1">
+                                                <input class="form-check-input m-0" type="checkbox" id="offSun" checked="@selectedOffDays.Contains("Sunday")" @onchange='(e) => ToggleOffDaySelectionAsync("Sunday", e.Value)' />
+                                                <label class="form-check-label small" for="offSun">@CalendarManager.Translate("Sunday") (Sun)</label>
+                                            </div>
+                                            <div class="form-check d-flex align-items-center gap-2 mb-1">
+                                                <input class="form-check-input m-0" type="checkbox" id="offMon" checked="@selectedOffDays.Contains("Monday")" @onchange='(e) => ToggleOffDaySelectionAsync("Monday", e.Value)' />
+                                                <label class="form-check-label small" for="offMon">@CalendarManager.Translate("Monday") (Mon)</label>
+                                            </div>
+                                            <div class="form-check d-flex align-items-center gap-2 mb-0">
+                                                <input class="form-check-input m-0" type="checkbox" id="offTue" checked="@selectedOffDays.Contains("Tuesday")" @onchange='(e) => ToggleOffDaySelectionAsync("Tuesday", e.Value)' />
+                                                <label class="form-check-label small" for="offTue">@CalendarManager.Translate("Tuesday") (Tue)</label>
+                                            </div>
+                                        </div>
+
+                                        @* ستون دوم روزهای هفته: چهارشنبه تا جمعه *@
+                                        <div class="col-6">
+                                            <div class="form-check d-flex align-items-center gap-2 mb-1">
+                                                <input class="form-check-input m-0" type="checkbox" id="offWed" checked="@selectedOffDays.Contains("Wednesday")" @onchange='(e) => ToggleOffDaySelectionAsync("Wednesday", e.Value)' />
+                                                <label class="form-check-label small" for="offWed">@CalendarManager.Translate("Wednesday") (Wed)</label>
+                                            </div>
+                                            <div class="form-check d-flex align-items-center gap-2 mb-1">
+                                                <input class="form-check-input m-0" type="checkbox" id="offThu" checked="@selectedOffDays.Contains("Thursday")" @onchange='(e) => ToggleOffDaySelectionAsync("Thursday", e.Value)' />
+                                                <label class="form-check-label small" for="offThu">@CalendarManager.Translate("Thursday") (Thu)</label>
+                                            </div>
+                                            <div class="form-check d-flex align-items-center gap-2 mb-0">
+                                                <input class="form-check-input m-0" type="checkbox" id="offFri" checked="@selectedOffDays.Contains("Friday")" @onchange='(e) => ToggleOffDaySelectionAsync("Friday", e.Value)' />
+                                                <label class="form-check-label small" for="offFri">@CalendarManager.Translate("Friday") (Fri)</label>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                @* دکمه بستن پنجره تنظیمات پس از ذخیره خودکار تغییرات *@
+                                <div class="d-flex justify-content-end mt-2 border-top pt-2">
+                                    <button type="button" @onclick="() => showSettingsModal = false" class="btn btn-dark text-warning btn-sm fw-bold px-4" style="font-size: 12px; height: 32px;">
+                                        @CalendarManager.Translate("PCal_MainHome_CloseBtn")
+                                    </button>
+                                </div>
+
                             </div>
                         </div>
                     </div>
                 }
-
             }
         </div>
+  
         @* فراخوانی ماژول مستقل مودال نقشه موقعیت ورود و خروج کارمند *@
         <InteractiveMap IsModal="true"
                         IsPickerMode="false"
@@ -901,6 +951,13 @@
                         EmployeeName="@(selectedEmployee?.FullName ?? string.Empty)"
                         CurrentLanguage="@CurrentLanguage"
                         CalendarManager="@CalendarManager" />
+        @* ماژول مستقل مدیریت روزهای تعطیل خاص تقویم با ذخیره آنی در سرور *@
+        <SpecialHolidaysModal @bind-Show="showSpecialHolidaysModal"
+                              SelectedHolidays="@selectedSpecialHolidays"
+                              SelectedHolidaysChanged="OnSpecialHolidaysUpdatedAsync"
+                              CurrentLanguage="@CurrentLanguage"
+                              CalendarManager="@CalendarManager" />
+
         @* ماژول مستقل نمایش پروفایل جامع پرسنل *@
         <ProfileModal @bind-Show="showEmpProfileModal"
                       TargetType="Employee"

@@ -1,0 +1,172 @@
+﻿@namespace sqlite_web.Components.Modules
+
+@* ماژول مودال مستقل انتخاب و مدیریت روزهای تعطیل خاص با اسکرول روزهای ماه و پجینیشن *@
+@if (Show)
+{
+    bool isRtl = CurrentLanguage == "fa" || CurrentLanguage == "ar";
+    int maxDaysInMonth = GetMaxDaysInSelectedMonth();
+
+    @* پس‌زمینه تیره مودال مدیریت روزهای تعطیل خاص *@
+    <div style="position: fixed !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important; width: 100% !important; height: 100vh !important; background-color: rgba(0, 0, 0, 0.65) !important; z-index: 2050 !important; display: flex !important; justify-content: center !important; align-items: center !important; padding: 15px !important;"
+         @onmousedown="CloseModalAsync">
+
+        @* بدنه اصلی مودال *@
+        <div class="modal-animation-fade"
+             style="background: #ffffff !important; border-radius: 10px !important; width: 100% !important; max-width: 460px !important; box-shadow: 0 14px 38px rgba(0, 0, 0, 0.35) !important; display: flex !important; flex-direction: column !important; overflow: hidden;"
+             @onclick:stopPropagation @onmousedown:stopPropagation>
+
+            @* هدر مودال *@
+            <div class="bg-dark text-white d-flex justify-content-between align-items-center p-3"
+                 style="direction: @(isRtl ? "rtl" : "ltr");">
+                <h6 class="m-0 fw-bold" style="font-size: 13.5px;">
+                    📅 @CalendarManager.Translate("PCal_Settings_SpecialHolidaysTitle")
+                </h6>
+                <button type="button" class="btn-close btn-close-white" @onclick="CloseModalAsync"></button>
+            </div>
+
+            @* محتوای داخلی مودال *@
+            <div class="p-3" style="direction: @(isRtl ? "rtl" : "ltr"); text-align: @(isRtl ? "right" : "left"); font-family: Tahoma;">
+
+                @* ردیف اول: انتخابگر سه‌تایی سال، ماه و روز دقیق (۲۹، ۳۰ یا ۳۱ روز) به همراه دکمه افزودن *@
+                <div class="d-flex gap-1 mb-2">
+                    <div class="input-group input-group-sm gap-1 flex-grow-1" style="direction: ltr;">
+                        <select class="form-select text-center fw-bold px-1" value="@SelYear" @onchange="OnYearChanged" style="font-size: 11.5px;">
+                            @foreach (var y in CalendarManager.GetFormYears())
+                            {
+                                <option value="@y">@y</option>
+                            }
+                        </select>
+                        <select class="form-select text-center fw-bold px-1" value="@SelMonth" @onchange="OnMonthChanged" style="font-size: 11.5px;">
+                            @foreach (var m in CalendarManager.GetFormMonths())
+                            {
+                                <option value="@m.Key">@m.Value</option>
+                            }
+                        </select>
+                        @* سلکتور انتخاب روز همراه با نام روز هفته متصل به مترجم *@
+                        <select class="form-select text-center fw-bold px-1" @bind="SelDay" style="font-size: 11px;">
+                            @for (int i = 1; i <= maxDaysInMonth; i++)
+                            {
+                                var d = i.ToString("D2");
+                                string dName = CalendarManager.GetDayNameForMonthDay(SelYear, SelMonth, i);
+                                <option value="@d">@d (@dName)</option>
+                            }
+                        </select>
+
+                    </div>
+                    <button type="button" class="btn btn-sm btn-dark text-warning fw-bold px-2 flex-shrink-0" style="font-size: 11px;" @onclick="AddSelectedDateAsync">
+                        + @CalendarManager.Translate("PCal_Settings_AddHolidayBtn")
+                    </button>
+                </div>
+
+                @* ردیف دوم: نوار اسکرول افقی روزهای کل ماه (۱ تا ۲۹/۳۰/۳۱) همراه با فلش چپ و راست *@
+                <div class="mb-3">
+                    <div class="text-muted small mb-1" style="font-size: 10px;">
+                        @CalendarManager.Translate("PCal_Settings_MonthDaysStripHint") (@maxDaysInMonth)
+                    </div>
+                    <div class="days-strip-wrapper" style="direction: ltr;">
+                        @* دکمه فلش اسکرول به چپ *@
+                        <button type="button" class="btn btn-xs btn-outline-secondary fw-bold px-1.5 py-1 flex-shrink-0" style="font-size: 11px;" @onclick="() => ScrollDaysStripAsync(-1)">
+                            ◀
+                        </button>
+
+                        @* کانتینر اسکرول روزهای ماه با لبه‌های محو *@
+                        <div id="holidayDaysStrip" class="days-strip-scroll flex-grow-1">
+                            @for (int day = 1; day <= maxDaysInMonth; day++)
+                            {
+                                int currentDay = day;
+                                string isoForDay = GetIsoDateForDay(currentDay);
+                                bool isHoliday = SelectedHolidays.Contains(isoForDay);
+                                string dayTitle = CalendarManager.GetDayNameForMonthDay(SelYear, SelMonth, currentDay);
+
+                                <button type="button"
+                                        class="day-pill-btn d-flex flex-column align-items-center justify-content-center px-1 @(isHoliday ? "is-holiday" : "")"
+                                        style="height: 44px; min-width: 48px;"
+                                        @onclick="() => ToggleDayInStripAsync(currentDay)">
+                                    <span class="font-monospace" style="font-size: 11.5px; line-height: 1.1;">@currentDay.ToString("D2")</span>
+                                    <span style="font-size: 8.5px; font-weight: normal; opacity: 0.85; line-height: 1.1; margin-top: 2px;">@dayTitle</span>
+                                </button>
+                            }
+
+                        </div>
+
+                        @* دکمه فلش اسکرول به راست *@
+                        <button type="button" class="btn btn-xs btn-outline-secondary fw-bold px-1.5 py-1 flex-shrink-0" style="font-size: 11px;" @onclick="() => ScrollDaysStripAsync(1)">
+                            ▶
+                        </button>
+                    </div>
+                </div>
+
+                @* ردیف سوم: لیست فیلترشده و صفحه‌بندی‌شده روزهای تعطیل ثبت‌شده *@
+                <div class="border rounded p-2 bg-light mb-2">
+                    @* هدر جدول شامل عنوان، شمارنده موارد فیلترشده و سلکتورهای همه / سال / ماه *@
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-2 pb-2 border-bottom">
+                        <div class="d-flex align-items-center gap-1">
+                            <span class="fw-bold text-dark" style="font-size: 11px;">
+                                @CalendarManager.Translate("PCal_Settings_RegisteredHolidaysList")
+                            </span>
+                            <span class="badge bg-dark text-warning font-monospace" style="font-size: 10px;">
+                                @FilteredRegisteredHolidays.Count
+                            </span>
+                        </div>
+
+                        @* سلکتورهای فیلتر جدول: اول همه/سال و در صورت انتخاب سال، سلکتور دوم ماه *@
+                        <div class="d-flex align-items-center gap-1" style="direction: ltr;">
+                            <select class="form-select form-select-sm fw-bold text-center py-0 px-1"
+                                    style="width: auto; min-width: 78px; height: 25px; font-size: 10.5px;"
+                                    value="@FilterYear"
+                                    @onchange="OnTableFilterYearChanged">
+                                <option value="ALL">@CalendarManager.Translate("PCal_Common_All")</option>
+                                @foreach (var yr in AvailableFilterYears)
+                                {
+                                    <option value="@yr">@yr</option>
+                                }
+                            </select>
+
+                            @if (FilterYear != "ALL")
+                            {
+                                <select class="form-select form-select-sm fw-bold text-center py-0 px-1"
+                                        style="width: auto; min-width: 85px; height: 25px; font-size: 10.5px;"
+                                        value="@FilterMonth"
+                                        @onchange="OnTableFilterMonthChanged">
+                                    <option value="ALL">@CalendarManager.Translate("PCal_Common_All")</option>
+                                    @foreach (var m in CalendarManager.GetFormMonths())
+                                    {
+                                        <option value="@m.Key">@m.Value</option>
+                                    }
+                                </select>
+                            }
+                        </div>
+                    </div>
+
+                    @if (FilteredRegisteredHolidays.Any())
+                    {
+                        <div class="d-flex flex-column gap-1">
+                            @foreach (var hDate in PagedHolidays)
+                            {
+                                <div class="d-flex justify-content-between align-items-center bg-white border rounded px-2 py-1" style="font-size: 11px;">
+                                    <span class="fw-bold text-dark">📅 @FormatRegisteredHolidayRow(hDate)</span>
+                                    <button type="button" class="btn btn-xs text-danger fw-bold p-0" style="font-size: 11px;" @onclick="() => RemoveHolidayAsync(hDate)">
+                                        ✕
+                                    </button>
+                                </div>
+                            }
+                        </div>
+
+                        @* پجینیشن جدول بر اساس تعداد موارد فیلترشده در سلکتور سال و ماه *@
+                        <div class="mt-2">
+                            <TablePagination TotalItems="@FilteredRegisteredHolidays.Count"
+                                             PageSize="@PageSize"
+                                             @bind-CurrentPage="CurrentPage"
+                                             CalendarManager="@CalendarManager" />
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="text-muted text-center py-2" style="font-size: 10.5px;">-</div>
+                    }
+                </div>
+
+            </div>
+        </div>
+    </div>
+}

@@ -645,8 +645,8 @@ namespace sqlite_web.Services
                 NotifyStateChanged();
             }
         }
-        // به‌روزرسانی پارامترهای ساعت کاری، وضعیت محاسبه اضافه کاری، تهاتر و قوانین خروج خودکار
-        public async Task<bool> SaveWorkSettingsAsync(string startTime, string endTime, List<string> offDays, bool enableOvertime = true)
+        // به‌روزرسانی پارامترهای ساعت کاری، وضعیت اضافه کاری، تعطیلات هفتگی و تعطیلات خاص
+        public async Task<bool> SaveWorkSettingsAsync(string startTime, string endTime, List<string> offDays, bool enableOvertime = true, List<string>? specialHolidays = null)
         {
             if (_dbContext == null) return false;
             try
@@ -660,11 +660,17 @@ namespace sqlite_web.Services
                     settings.RegularEndTime = endTime;
                     settings.OffDaysOfWeek = string.Join(",", offDays);
 
-                    // ذخیره وضعیت فعال بودن محاسبه اضافه کاری و آستانه تهاتر
+                    // ذخیره وضعیت اضافه کاری و آستانه تهاتر
                     settings.EnableOvertimeCalculation = enableOvertime;
                     settings.DeficitThresholdMinutes = CurrentSettings.DeficitThresholdMinutes;
 
-                    // ذخیره تغییرات تنظیمات در دیتابیس و به‌روزرسانی وضعیت برنامه
+                    // ذخیره لیست روزهای تعطیل خاص در صورت ارسال
+                    if (specialHolidays != null)
+                    {
+                        settings.SpecialHolidays = string.Join(",", specialHolidays);
+                    }
+
+                    // ثبت تغییرات در دیتابیس و به‌روزرسانی وضعیت برنامه
                     _dbContext.Set<WorkSettings>().Update(settings);
                     await _dbContext.SaveChangesAsync();
                     CurrentSettings = settings;

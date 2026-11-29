@@ -26,6 +26,8 @@ namespace sqlite_web.Components.Models.Admin
         public string AutoLogoutTime { get; set; } = "23:59";
         // فعال یا غیرفعال بودن محاسبه اضافه کاری در کارنامه پرسنل (در صورت غیرفعال بودن، تهاتر نیز اعمال نمی‌شود)
         public bool EnableOvertimeCalculation { get; set; } = true;
+        // لیست تاریخ‌های تعطیل خاص به فرمت میلادی جداشده با کاما (مثال: "2026-03-21,2026-06-15") جهت احتساب ۱۰۰٪ اضافه کاری
+        public string SpecialHolidays { get; set; } = string.Empty;
 
     }
 }
