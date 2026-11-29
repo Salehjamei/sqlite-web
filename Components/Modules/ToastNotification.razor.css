@@ -24,18 +24,61 @@
     right: auto;
 }
 
-/* کارت شیشه‌ای سفید و جمع‌وجور (Compact White Glassmorphism) */
+/* کارت شیشه‌ای سفید و جمع‌وجور با قابلیت انتخاب متن و انیمیشن ورود از بالا */
 .glass-toast-card {
     pointer-events: auto;
-    background: rgba(255, 255, 255, 0.72);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(14px) saturate(160%);
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
     border-radius: 8px;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
     padding: 6px 10px;
     color: #212529;
     font-family: Tahoma, Arial, sans-serif;
-    transition: all 0.2s ease;
+    transition: all 0.25s ease;
+    animation: toastSlideDown 0.28s ease-out;
+    user-select: text;
+    outline: none;
+}
+
+@keyframes toastSlideDown {
+    from {
+        opacity: 0;
+        transform: translateY(-14px) scale(0.97);
+    }
+
+    to {
+        transform: translateY(0) scale(1);
+    }
+}
+
+/* اعلان اول (جدیدترین در بالا): شیشه‌ای‌تر */
+.glass-toast-rank-0 {
+    opacity: 0.90;
+    background: rgba(255, 255, 255, 0.64);
+}
+
+/* اعلان دوم (میانی): نیمه‌محو */
+.glass-toast-rank-1 {
+    opacity: 0.65;
+    background: rgba(255, 255, 255, 0.56);
+}
+
+/* اعلان سوم (قدیمی‌تر در پایین): خیلی کمرنگ */
+.glass-toast-rank-2 {
+    opacity: 0.34;
+    background: rgba(255, 255, 255, 0.45);
+}
+
+/* پررنگ شدن کامل اعلان هنگام رفتن موس، لمس در موبایل و تبلت یا انتخاب متن */
+.glass-toast-card:hover,
+.glass-toast-card:active,
+.glass-toast-card:focus,
+.glass-toast-card:focus-within {
+    opacity: 1 !important;
+    background: rgba(255, 255, 255, 0.98) !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    transform: translateY(-1px);
+    z-index: 10000000;
 }
 
 /* خط نشانگر وضعیت موفقیت یا خطا متناسب با جهت زبان */

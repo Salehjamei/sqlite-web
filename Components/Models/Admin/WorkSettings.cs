@@ -24,5 +24,8 @@ namespace sqlite_web.Components.Models.Admin
 
         // ساعت دقیق خروج خودکار سیستم در صورت تایید ادمین (پیش‌فرض "23:59")
         public string AutoLogoutTime { get; set; } = "23:59";
+        // فعال یا غیرفعال بودن محاسبه اضافه کاری در کارنامه پرسنل (در صورت غیرفعال بودن، تهاتر نیز اعمال نمی‌شود)
+        public bool EnableOvertimeCalculation { get; set; } = true;
+
     }
 }

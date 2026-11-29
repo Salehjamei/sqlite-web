@@ -302,6 +302,10 @@ namespace sqlite_web.Components.Models.Calendar
                 { "PCal_Notif_ReadSectionTitle", new Dictionary<string, string> { { "fa", "آرشیو اعلانات خوانده‌شده" }, { "en", "Read Notifications Archive" }, { "tr", "Okunmuş Bildirimler Arşivi" }, { "ar", "أرشيف الإشعارات المقروءة" } } },
                 { "PCal_Notif_MoveTop50Btn", new Dictionary<string, string> { { "fa", "انتقال ۵۰ اعلان جدید به خوانده‌شده‌ها" }, { "en", "Move Top 50 New to Read" }, { "tr", "İlk 50 Yeni Bildirimi Okundu Yap" }, { "ar", "نقل أحدث ٥٠ إشعاراً إلى المقروءة" } } },
                 { "PCal_Notif_NoUnreadLogs", new Dictionary<string, string> { { "fa", "هیچ اعلان خوانده‌نشده‌ای وجود ندارد." }, { "en", "No unread notifications available." }, { "tr", "Okunmamış bildirim bulunmamaktadır." }, { "ar", "لا توجد إشعارات غير مقروءة." } } },
+                // کلیدهای صفحه‌بندی جدول اعلانات جدید
+                { "PCal_Notif_PrevPageBtn", new Dictionary<string, string> { { "fa", "قبلی" }, { "en", "Prev" }, { "tr", "Önceki" }, { "ar", "السابق" } } },
+                { "PCal_Notif_NextPageBtn", new Dictionary<string, string> { { "fa", "بعدی" }, { "en", "Next" }, { "tr", "Sonraki" }, { "ar", "التالي" } } },
+                { "PCal_Notif_PageLabel", new Dictionary<string, string> { { "fa", "صفحه" }, { "en", "Page" }, { "tr", "Sayfa" }, { "ar", "صفحة" } } },
 
                 // واحدهای زمانی ترکیبی برای برچسب زمان اعلان‌ها
                 { "PCal_Time_DayUnit", new Dictionary<string, string> { { "fa", "روز" }, { "en", "days" }, { "tr", "gün" }, { "ar", "يوم" } } },

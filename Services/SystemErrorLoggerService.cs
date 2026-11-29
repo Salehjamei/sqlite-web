@@ -27,6 +27,17 @@ namespace sqlite_web.Services
             Employee? targetEmp = null,
             string? currentLanguage = "fa")
         {
+            // فیلتر کردن خطاهای طبیعی چرخه حیات Blazor (لغو درخواست هنگام تغییر صفحه و پیش‌رندر اولیه سرور) در کل سیستم
+            if (ex == null ||
+                ex is TaskCanceledException ||
+                ex is OperationCanceledException ||
+                ex.Message.Contains("statically rendered", StringComparison.OrdinalIgnoreCase) ||
+                ex.Message.Contains("prerendering", StringComparison.OrdinalIgnoreCase) ||
+                ex.Message.Contains("JavaScript interop", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
             try
             {
                 using var scope = _scopeFactory.CreateScope();

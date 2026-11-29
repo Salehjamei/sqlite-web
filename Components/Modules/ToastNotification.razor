@@ -6,10 +6,14 @@
 
     <div class="glass-toast-stack @(isRtl ? "glass-toast-rtl" : "glass-toast-ltr")"
          style="direction: @(isRtl ? "rtl" : "ltr"); text-align: @(isRtl ? "right" : "left");">
-        @foreach (var item in Items)
+        @for (int i = 0; i < Items.Count; i++)
         {
+            var item = Items[i];
+            int rankIndex = i == 0 ? 0 : (i == 1 ? 1 : 2);
+
             <div @key="item.Id"
-                 class="glass-toast-card @(item.IsError ? "glass-toast-error-border" : "glass-toast-success-border") modal-animation-fade"
+                 tabindex="0"
+                 class="glass-toast-card glass-toast-rank-@rankIndex @(item.IsError ? "glass-toast-error-border" : "glass-toast-success-border")"
                  role="alert">
 
                 @* هدر فشرده کارت اعلان: عنوان اطلاع‌رسانی + زمان سپری‌شده + دکمه بستن *@

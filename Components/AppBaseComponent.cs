@@ -71,7 +71,7 @@ namespace sqlite_web.Components
         protected string? toastEventTime = null;
         protected Employee? toastTargetEmployee = null;
 
-        // صدور اعلان چندزبانه و افزودن آن به صف نمایش حداکثر ۳ تایی
+        // صدور اعلان چندزبانه و افزودن آن به ابتدای صف نمایش حداکثر ۳ تایی (جدیدترین همیشه در بالا)
         protected void TriggerToast(
             string category,
             string subCategory,
@@ -82,12 +82,8 @@ namespace sqlite_web.Components
             string? eventDate = null,
             string? eventTime = null)
         {
-            if (ActiveToastList.Count >= 3)
-            {
-                ActiveToastList.RemoveAt(0);
-            }
-
-            ActiveToastList.Add(new ToastItemModel
+            // افزودن اعلان جدید به ابتدای لیست جهت نمایش در بالاترین نقطه صفحه
+            ActiveToastList.Insert(0, new ToastItemModel
             {
                 Category = category,
                 SubCategory = subCategory,
@@ -101,6 +97,12 @@ namespace sqlite_web.Components
                 ShownAt = DateTime.Now
             });
 
+            // نگهداری حداکثر ۳ اعلان هم‌زمان روی صفحه و حذف قدیمی‌ترین اعلان از انتها
+            if (ActiveToastList.Count > 3)
+            {
+                ActiveToastList.RemoveAt(ActiveToastList.Count - 1);
+            }
+
             toastCategory = category;
             toastSubCategory = subCategory;
             toastMessageKey = messageKey;
@@ -112,6 +114,7 @@ namespace sqlite_web.Components
             toastEventTime = eventTime;
             showToast = true;
         }
+
         // مدل نگهداری مشخصات هر اعلان در صف نمایش حداکثر ۳ تایی
         public class ToastItemModel
         {

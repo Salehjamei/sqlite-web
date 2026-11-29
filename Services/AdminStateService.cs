@@ -645,22 +645,26 @@ namespace sqlite_web.Services
                 NotifyStateChanged();
             }
         }
-        /// متد به روزرسانی پویا پارامترهای محاسباتی و قوانین خروج خودکار توسط سوپر ادمین ارشد
-        public async Task<bool> SaveWorkSettingsAsync(string startTime, string endTime, List<string> offDays)
+        // به‌روزرسانی پارامترهای ساعت کاری، وضعیت محاسبه اضافه کاری، تهاتر و قوانین خروج خودکار
+        public async Task<bool> SaveWorkSettingsAsync(string startTime, string endTime, List<string> offDays, bool enableOvertime = true)
         {
             if (_dbContext == null) return false;
             try
             {
+                // واکشی رکورد تنظیمات از دیتابیس
                 var settings = await _dbContext.Set<WorkSettings>().FirstOrDefaultAsync();
                 if (settings != null)
                 {
+                    // ثبت ساعت شروع، پایان و روزهای تعطیل هفته
                     settings.RegularStartTime = startTime;
                     settings.RegularEndTime = endTime;
                     settings.OffDaysOfWeek = string.Join(",", offDays);
 
-                    // اعمال خودکار شروط جدید خروج اتوماتیک سیستم از روی مقادیر بایند شده مدل
-                    // مقادیر ApplyAutoLogout و AutoLogoutTime مستقیماً ذخیره می شوند
+                    // ذخیره وضعیت فعال بودن محاسبه اضافه کاری و آستانه تهاتر
+                    settings.EnableOvertimeCalculation = enableOvertime;
+                    settings.DeficitThresholdMinutes = CurrentSettings.DeficitThresholdMinutes;
 
+                    // ذخیره تغییرات تنظیمات در دیتابیس و به‌روزرسانی وضعیت برنامه
                     _dbContext.Set<WorkSettings>().Update(settings);
                     await _dbContext.SaveChangesAsync();
                     CurrentSettings = settings;
@@ -671,11 +675,12 @@ namespace sqlite_web.Services
             }
             catch (Exception ex)
             {
+                // ثبت خطای احتمالی در سرویس لاگ خطاها
                 await _errorLogger.LogBackendErrorAsync("AdminStateService.SaveWorkSettingsAsync", ex, CurrentOnlineAdmin?.Id, adminUsername);
                 return false;
             }
-
         }
+
         // ثبت مستقیم رویدادهای امنیتی (ورود، خروج، انقضای توکن و مسدودسازی) در جدول تاریخچه اعلانات سرور
         private async Task RecordSecurityLogAsync(
             string subCategory,

@@ -95,6 +95,9 @@ namespace sqlite_web.Migrations
                     b.Property<int>("DeficitThresholdMinutes")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("EnableOvertimeCalculation")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("OffDaysOfWeek")
                         .IsRequired()
                         .HasColumnType("TEXT");

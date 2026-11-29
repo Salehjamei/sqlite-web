@@ -88,6 +88,17 @@ namespace sqlite_web.Components.Pages.Admin
                 await InvokeAsync(StateHasChanged);
             }
         }
+        // شماره صفحه فعلی جدول اول و جدول دوم با ظرفیت ۱۲ آیتم در هر صفحه
+        protected int UnreadCurrentPage { get; set; } = 1;
+        protected int ReadCurrentPage { get; set; } = 1;
+        protected const int LogsPerPage = 12;
+
+        // استخراج ۱۲ آیتم صفحه جاری برای جدول اعلانات جدید و جدول آرشیو خوانده‌شده‌ها
+        protected IEnumerable<AdminNotificationLog> PagedUnreadSectionLogs =>
+            UnreadSectionLogs.Skip((Math.Max(1, UnreadCurrentPage) - 1) * LogsPerPage).Take(LogsPerPage);
+
+        protected IEnumerable<AdminNotificationLog> PagedReadArchiveLogs =>
+            ReadArchiveLogs.Skip((Math.Max(1, ReadCurrentPage) - 1) * LogsPerPage).Take(LogsPerPage);
 
         // باز کردن پروفایل ادمین از روی ستون مدیر در جدول اعلانات
         protected void OpenAdminProfileFromLog(AdminNotificationLog log)

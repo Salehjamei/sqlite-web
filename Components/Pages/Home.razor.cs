@@ -187,7 +187,7 @@ namespace sqlite_web.Components.Pages
                     entrySource: "Kiosk",
                     coordinates: locCheck.Coordinates,
                     locationName: matchedLoc,
-                    adminId: null
+                    adminId: AdminState.CurrentOnlineAdmin?.Id
                 );
 
                 // در صورت داشتن تردد باز فعال قبلی، پیام هشدار به کاربر نمایش داده می‌شود
@@ -288,7 +288,7 @@ namespace sqlite_web.Components.Pages
                         attendanceId: attendanceId,
                         clockOutTime: now,
                         coordinates: locCheck.Coordinates,
-                        adminId: null
+                        adminId: AdminState.CurrentOnlineAdmin?.Id
                     );
 
                     if (updated != null)
