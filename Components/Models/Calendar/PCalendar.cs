@@ -414,6 +414,130 @@ namespace sqlite_web.Components.Models.Calendar
 
             return key;
         }
+        // استخراج نام روز هفته منحصراً بر اساس نوع تقویم فعال (شمسی=فارسی، قمری=عربی، میلادی=انگلیسی)
+        public string GetDynamicDayName(DateTime? dateTime)
+        {
+            if (!dateTime.HasValue || dateTime.Value.Year < 1000) return "";
+            return GetCalendarDayOfWeekName(dateTime.Value.DayOfWeek);
+        }
+        // استخراج نام روز هفته بر اساس نوع تقویم انتخاب‌شده و کاملاً مستقل از زبان سیستم
+        public string GetCalendarDayOfWeekName(DayOfWeek day)
+        {
+            if (CalendarType == "Persian")
+            {
+                return day switch
+                {
+                    DayOfWeek.Saturday => "شنبه",
+                    DayOfWeek.Sunday => "یکشنبه",
+                    DayOfWeek.Monday => "دوشنبه",
+                    DayOfWeek.Tuesday => "سه‌شنبه",
+                    DayOfWeek.Wednesday => "چهارشنبه",
+                    DayOfWeek.Thursday => "پنج‌شنبه",
+                    DayOfWeek.Friday => "جمعه",
+                    _ => ""
+                };
+            }
+            if (CalendarType == "Hijri")
+            {
+                return day switch
+                {
+                    DayOfWeek.Saturday => "السبت",
+                    DayOfWeek.Sunday => "الأحد",
+                    DayOfWeek.Monday => "الاثنين",
+                    DayOfWeek.Tuesday => "الثلاثاء",
+                    DayOfWeek.Wednesday => "الأربعاء",
+                    DayOfWeek.Thursday => "الخميس",
+                    DayOfWeek.Friday => "الجمعة",
+                    _ => ""
+                };
+            }
+            if (CalendarType == "Turkish")
+            {
+                return day switch
+                {
+                    DayOfWeek.Saturday => "Cumartesi",
+                    DayOfWeek.Sunday => "Pazar",
+                    DayOfWeek.Monday => "Pazartesi",
+                    DayOfWeek.Tuesday => "Salı",
+                    DayOfWeek.Wednesday => "Çarşamba",
+                    DayOfWeek.Thursday => "Perşembe",
+                    DayOfWeek.Friday => "Cuma",
+                    _ => ""
+                };
+            }
+            return day.ToString();
+        }
+        // تولید عنوان ماه و سال منحصراً بر اساس نوع تقویم انتخاب‌شده (شمسی، قمری، ترکی یا انگلیسی)
+        public string GetDynamicMonthText(int year, int month)
+        {
+            if (CalendarType == "Persian")
+            {
+                string[] pMonths = { "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند" };
+                return $"{pMonths[month - 1]} {year}";
+            }
+            if (CalendarType == "Hijri")
+            {
+                string[] hMonths = { "محرم", "صفر", "ربيع الأول", "ربيع الثاني", "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة" };
+                return $"{hMonths[month - 1]} {year}";
+            }
+            if (CalendarType == "Turkish")
+            {
+                string[] trMonths = { "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık" };
+                return $"{trMonths[month - 1]} {year}";
+            }
+
+            DateTime dt = new DateTime(year, month, 1);
+            return dt.ToString("MMMM yyyy", CultureInfo.InvariantCulture);
+        }
+
+
+        // تولید لیست سال‌های قابل انتخاب در فرم ثبت دستی بر اساس نوع تقویم
+        public List<string> GetFormYears()
+        {
+            if (CalendarType == "Persian")
+                return new List<string> { "1404", "1405", "1406", "1407" };
+
+            if (CalendarType == "Hijri")
+                return new List<string> { "1447", "1448", "1449", "1450" };
+
+            return new List<string> { "2025", "2026", "2027", "2028" };
+        }
+
+        // تولید لیست ۱۲ ماه سال برای سلکتورها منحصراً بر اساس نوع تقویم انتخاب‌شده
+        public List<KeyValuePair<string, string>> GetFormMonths()
+        {
+            var list = new List<KeyValuePair<string, string>>();
+
+            if (CalendarType == "Persian")
+            {
+                string[] pMonths = { "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند" };
+                for (int i = 1; i <= 12; i++)
+                    list.Add(new KeyValuePair<string, string>(i.ToString("D2"), pMonths[i - 1]));
+            }
+            else if (CalendarType == "Hijri")
+            {
+                string[] hMonths = { "محرم", "صفر", "ربيع الأول", "ربيع الثاني", "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة" };
+                for (int i = 1; i <= 12; i++)
+                    list.Add(new KeyValuePair<string, string>(i.ToString("D2"), hMonths[i - 1]));
+            }
+            else if (CalendarType == "Turkish")
+            {
+                string[] trMonths = { "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık" };
+                for (int i = 1; i <= 12; i++)
+                    list.Add(new KeyValuePair<string, string>(i.ToString("D2"), trMonths[i - 1]));
+            }
+            else
+            {
+                string[] eMonths = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" };
+                for (int i = 1; i <= 12; i++)
+                    list.Add(new KeyValuePair<string, string>(i.ToString("D2"), eMonths[i - 1]));
+            }
+            return list;
+        }
+
+
+
+
         // تبدیل تاریخ میلادی دیتابیس به رشته تاریخ شمسی، قمری یا میلادی بر اساس تنظیمات فعال محافظت در برابر تاریخ‌های تهی یا 0001/01/01      
         public string GetDynamicFormattedDate(DateTime? dateTime)
         {
@@ -432,150 +556,7 @@ namespace sqlite_web.Components.Models.Calendar
                 return $"{hc.GetYear(date)}/{hc.GetMonth(date):D2}/{hc.GetDayOfMonth(date):D2}";
             }
             return date.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture);
-        }
-
-        // استخراج نام روز هفته بر اساس زبان فعال با محافظت در برابر تاریخ‌های نامعتبر یا پیش‌فرض دیتابیس
-        public string GetDynamicDayName(DateTime? dateTime)
-        {
-            // جلوگیری از پردازش تاریخ‌های پیش‌فرض 0001/01/01
-            if (!dateTime.HasValue || dateTime.Value.Year < 1000) return "";
-            DayOfWeek day = dateTime.Value.DayOfWeek;
-
-
-            if (CurrentLanguage == "fa")
-            {
-                return day switch
-                {
-                    DayOfWeek.Saturday => "شنبه",
-                    DayOfWeek.Sunday => "یکشنبه",
-                    DayOfWeek.Monday => "دوشنبه",
-                    DayOfWeek.Tuesday => "سه‌شنبه",
-                    DayOfWeek.Wednesday => "چهارشنبه",
-                    DayOfWeek.Thursday => "پنج‌شنبه",
-                    DayOfWeek.Friday => "جمعه",
-                    _ => ""
-                };
-            }
-            if (CurrentLanguage == "ar")
-            {
-                return day switch
-                {
-                    DayOfWeek.Saturday => "السبت",
-                    DayOfWeek.Sunday => "الأحد",
-                    DayOfWeek.Monday => "الاثنين",
-                    DayOfWeek.Tuesday => "الثلاثاء",
-                    DayOfWeek.Wednesday => "الأربعاء",
-                    DayOfWeek.Thursday => "الخميس",
-                    DayOfWeek.Friday => "الجمعة",
-                    _ => ""
-                };
-            }
-            if (CurrentLanguage == "tr")
-            {
-                return day switch
-                {
-                    DayOfWeek.Saturday => "Cumartesi",
-                    DayOfWeek.Sunday => "Pazar",
-                    DayOfWeek.Monday => "Pazartesi",
-                    DayOfWeek.Tuesday => "Salı",
-                    DayOfWeek.Wednesday => "Çarşamba",
-                    DayOfWeek.Thursday => "Perşembe",
-                    DayOfWeek.Friday => "Cuma",
-                    _ => ""
-                };
-            }
-            return dateTime.Value.ToString("dddd", CultureInfo.InvariantCulture);
-        }
-
-        // تولید عنوان ماه و سال برای فیلتر کارنامه در هر سه تقویم شمسی، قمری و میلادی
-        public string GetDynamicMonthText(int year, int month)
-        {
-            if (CalendarType == "Persian")
-            {
-                string[] pMonths = { "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند" };
-                return $"{pMonths[month - 1]} {year}";
-            }
-            if (CalendarType == "Hijri")
-            {
-                string[] hMonthsArFa = { "محرم", "صفر", "ربيع الأول", "ربيع الثاني", "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة" };
-                string[] hMonthsEn = { "Muharram", "Safar", "Rabi' al-Awwal", "Rabi' al-Thani", "Jumada al-Ula", "Jumada al-Akhirah", "Rajab", "Sha'ban", "Ramadan", "Shawwal", "Dhu al-Qi'dah", "Dhu al-Hijjah" };
-                string[] hMonthsTr = { "Muharrem", "Safer", "Rebiülevvel", "Rebiülahir", "Cemaziyelevvel", "Cemaziyelahir", "Recep", "Şaban", "Ramazan", "Şevval", "Zilkade", "Zilhicce" };
-
-                if (CurrentLanguage == "en") return $"{hMonthsEn[month - 1]} {year}";
-                if (CurrentLanguage == "tr") return $"{hMonthsTr[month - 1]} {year}";
-                return $"{hMonthsArFa[month - 1]} {year}";
-            }
-
-            DateTime dt = new DateTime(year, month, 1);
-            if (CurrentLanguage == "tr")
-            {
-                string[] trMonths = { "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık" };
-                return $"{trMonths[month - 1]} {year}";
-            }
-            if (CurrentLanguage == "ar")
-            {
-                string[] arMonths = { "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر" };
-                return $"{arMonths[month - 1]} {year}";
-            }
-            return dt.ToString("MMMM yyyy", CultureInfo.InvariantCulture);
-        }
-
-        // تولید لیست سال‌های قابل انتخاب در فرم ثبت دستی بر اساس نوع تقویم
-        public List<string> GetFormYears()
-        {
-            if (CalendarType == "Persian")
-                return new List<string> { "1404", "1405", "1406", "1407" };
-
-            if (CalendarType == "Hijri")
-                return new List<string> { "1447", "1448", "1449", "1450" };
-
-            return new List<string> { "2025", "2026", "2027", "2028" };
-        }
-
-        // تولید لیست ۱۲ ماه سال برای دراپ‌داون فرم ثبت دستی بر اساس تقویم و زبان فعال
-        public List<KeyValuePair<string, string>> GetFormMonths()
-        {
-            var list = new List<KeyValuePair<string, string>>();
-
-            if (CalendarType == "Persian")
-            {
-                string[] pMonths = { "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور", "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند" };
-                for (int i = 1; i <= 12; i++)
-                    list.Add(new KeyValuePair<string, string>(i.ToString("D2"), pMonths[i - 1]));
-            }
-            else if (CalendarType == "Hijri")
-            {
-                string[] hMonthsArFa = { "محرم", "صفر", "ربيع الأول", "ربيع الثاني", "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة" };
-                string[] hMonthsEn = { "Muharram", "Safar", "Rabi' al-Awwal", "Rabi' al-Thani", "Jumada al-Ula", "Jumada al-Akhirah", "Rajab", "Sha'ban", "Ramadan", "Shawwal", "Dhu al-Qi'dah", "Dhu al-Hijjah" };
-                string[] hMonthsTr = { "Muharrem", "Safer", "Rebiülevvel", "Rebiülahir", "Cemaziyelevvel", "Cemaziyelahir", "Recep", "Şaban", "Ramazan", "Şevval", "Zilkade", "Zilhicce" };
-
-                string[] targetArr = CurrentLanguage == "en" ? hMonthsEn : (CurrentLanguage == "tr" ? hMonthsTr : hMonthsArFa);
-                for (int i = 1; i <= 12; i++)
-                    list.Add(new KeyValuePair<string, string>(i.ToString("D2"), targetArr[i - 1]));
-            }
-            else
-            {
-                if (CurrentLanguage == "tr")
-                {
-                    string[] trMonths = { "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık" };
-                    for (int i = 1; i <= 12; i++)
-                        list.Add(new KeyValuePair<string, string>(i.ToString("D2"), trMonths[i - 1]));
-                }
-                else if (CurrentLanguage == "ar")
-                {
-                    string[] arMonths = { "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر" };
-                    for (int i = 1; i <= 12; i++)
-                        list.Add(new KeyValuePair<string, string>(i.ToString("D2"), arMonths[i - 1]));
-                }
-                else
-                {
-                    string[] eMonths = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" };
-                    for (int i = 1; i <= 12; i++)
-                        list.Add(new KeyValuePair<string, string>(i.ToString("D2"), eMonths[i - 1]));
-                }
-            }
-            return list;
-        }
+        }     
 
         // همگام‌سازی فیلدهای سال، ماه و روز فرم ثبت دستی با تاریخ انتخاب‌شده در هر سه تقویم
         public void SyncFormCalendarFields(DateTime inDt, DateTime outDt)

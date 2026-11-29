@@ -823,24 +823,29 @@
                                     </div>
                                 </div>
 
-                                @* انتخاب نوع تقویم محاسباتی سیستم (میلادی، شمسی یا هجری قمری) *@
-                                <div class="mb-3">
-                                    <label class="form-label text-muted small mb-1">@CalendarManager.Translate("CalendarLang")</label>
-                                    <div class="btn-group btn-group-sm w-100" role="group" style="direction: ltr;">
-                                        <button type="button" class="btn @(CalendarManager != null && CalendarManager.CalendarType == "Gregorian" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
-                                                @onclick='() => SetCalendarType("Gregorian")' style="font-size: 11px; padding: 5px;">
-                                            Miladi
-                                        </button>
-                                        <button type="button" class="btn @(CalendarManager != null && CalendarManager.CalendarType == "Persian" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
-                                                @onclick='() => SetCalendarType("Persian")' style="font-size: 11px; padding: 5px;">
-                                            تقویم شمسی
-                                        </button>
-                                        <button type="button" class="btn @(CalendarManager != null && CalendarManager.CalendarType == "Hijri" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
-                                                @onclick='() => SetCalendarType("Hijri")' style="font-size: 11px; padding: 5px;">
-                                            التقويم الهجري
-                                        </button>
-                                    </div>
-                                </div>
+                        @* انتخاب نوع تقویم محاسباتی سیستم (ترکی، میلادی، شمسی یا هجری قمری) *@
+                        <div class="mb-3">
+                            <label class="form-label text-muted small mb-1">@CalendarManager.Translate("CalendarLang")</label>
+                            <div class="btn-group btn-group-sm w-100" role="group" style="direction: ltr;">
+                                <button type="button" class="btn @(CalendarManager != null && CalendarManager.CalendarType == "Turkish" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
+                                        @onclick='() => SetCalendarType("Turkish")' style="font-size: 11px; padding: 5px;">
+                                    Türkçe
+                                </button>
+                                <button type="button" class="btn @(CalendarManager != null && CalendarManager.CalendarType == "Gregorian" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
+                                        @onclick='() => SetCalendarType("Gregorian")' style="font-size: 11px; padding: 5px;">
+                                    English
+                                </button>
+                                <button type="button" class="btn @(CalendarManager != null && CalendarManager.CalendarType == "Persian" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
+                                        @onclick='() => SetCalendarType("Persian")' style="font-size: 11px; padding: 5px;">
+                                    تقویم شمسی
+                                </button>
+                                <button type="button" class="btn @(CalendarManager != null && CalendarManager.CalendarType == "Hijri" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
+                                        @onclick='() => SetCalendarType("Hijri")' style="font-size: 11px; padding: 5px;">
+                                    التقويم الهجري
+                                </button>
+                            </div>
+                        </div>
+
                                 @* کادر تنظیم فعال بودن محاسبه اضافه کاری و آستانه تهاتر با ذخیره آنی *@
                                 <div class="mb-3 p-2 border rounded bg-light">
                                     @* ردیف سوئیچ فعال یا غیرفعال کردن محاسبه اضافه کاری *@
@@ -884,49 +889,49 @@
                                         <span class="badge bg-warning text-dark font-monospace">@selectedSpecialHolidays.Count</span>
                                     </button>
                                 </div>
-                                @* بخش تعیین روزهای تعطیل هفته (۱۰۰٪ اضافه کاری) با ذخیره آنی هنگام تیک زدن *@
-                                <div class="border-top pt-2 mb-2">
-                                    <h6 class="fw-bold text-dark mb-2" style="font-size: 12px;">@CalendarManager.Translate("OffDaysTitle")</h6>
-                                </div>
-                                <div class="p-2.5 border rounded bg-light mb-3" style="direction: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "rtl" : "ltr"); text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left");">
-                                    <div class="row g-2">
-                                        @* ستون اول روزهای هفته: شنبه تا سه‌شنبه *@
-                                        <div class="col-6">
-                                            <div class="form-check d-flex align-items-center gap-2 mb-1">
-                                                <input class="form-check-input m-0" type="checkbox" id="offSat" checked="@selectedOffDays.Contains("Saturday")" @onchange='(e) => ToggleOffDaySelectionAsync("Saturday", e.Value)' />
-                                                <label class="form-check-label small" for="offSat">@CalendarManager.Translate("Saturday") (Sat)</label>
-                                            </div>
-                                            <div class="form-check d-flex align-items-center gap-2 mb-1">
-                                                <input class="form-check-input m-0" type="checkbox" id="offSun" checked="@selectedOffDays.Contains("Sunday")" @onchange='(e) => ToggleOffDaySelectionAsync("Sunday", e.Value)' />
-                                                <label class="form-check-label small" for="offSun">@CalendarManager.Translate("Sunday") (Sun)</label>
-                                            </div>
-                                            <div class="form-check d-flex align-items-center gap-2 mb-1">
-                                                <input class="form-check-input m-0" type="checkbox" id="offMon" checked="@selectedOffDays.Contains("Monday")" @onchange='(e) => ToggleOffDaySelectionAsync("Monday", e.Value)' />
-                                                <label class="form-check-label small" for="offMon">@CalendarManager.Translate("Monday") (Mon)</label>
-                                            </div>
-                                            <div class="form-check d-flex align-items-center gap-2 mb-0">
-                                                <input class="form-check-input m-0" type="checkbox" id="offTue" checked="@selectedOffDays.Contains("Tuesday")" @onchange='(e) => ToggleOffDaySelectionAsync("Tuesday", e.Value)' />
-                                                <label class="form-check-label small" for="offTue">@CalendarManager.Translate("Tuesday") (Tue)</label>
-                                            </div>
-                                        </div>
-
-                                        @* ستون دوم روزهای هفته: چهارشنبه تا جمعه *@
-                                        <div class="col-6">
-                                            <div class="form-check d-flex align-items-center gap-2 mb-1">
-                                                <input class="form-check-input m-0" type="checkbox" id="offWed" checked="@selectedOffDays.Contains("Wednesday")" @onchange='(e) => ToggleOffDaySelectionAsync("Wednesday", e.Value)' />
-                                                <label class="form-check-label small" for="offWed">@CalendarManager.Translate("Wednesday") (Wed)</label>
-                                            </div>
-                                            <div class="form-check d-flex align-items-center gap-2 mb-1">
-                                                <input class="form-check-input m-0" type="checkbox" id="offThu" checked="@selectedOffDays.Contains("Thursday")" @onchange='(e) => ToggleOffDaySelectionAsync("Thursday", e.Value)' />
-                                                <label class="form-check-label small" for="offThu">@CalendarManager.Translate("Thursday") (Thu)</label>
-                                            </div>
-                                            <div class="form-check d-flex align-items-center gap-2 mb-0">
-                                                <input class="form-check-input m-0" type="checkbox" id="offFri" checked="@selectedOffDays.Contains("Friday")" @onchange='(e) => ToggleOffDaySelectionAsync("Friday", e.Value)' />
-                                                <label class="form-check-label small" for="offFri">@CalendarManager.Translate("Friday") (Fri)</label>
-                                            </div>
-                                        </div>
+                        @* بخش تعیین روزهای تعطیل هفته (۱۰۰٪ اضافه کاری) متصل به تقویم فعال *@
+                        <div class="border-top pt-2 mb-2">
+                            <h6 class="fw-bold text-dark mb-2" style="font-size: 12px;">@CalendarManager.Translate("OffDaysTitle")</h6>
+                        </div>
+                        <div class="p-2.5 border rounded bg-light mb-3" style="direction: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "rtl" : "ltr"); text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left");">
+                            <div class="row g-2">
+                                @* ستون اول روزهای هفته: شنبه تا سه‌شنبه *@
+                                <div class="col-6">
+                                    <div class="form-check d-flex align-items-center gap-2 mb-1">
+                                        <input class="form-check-input m-0" type="checkbox" id="offSat" checked="@selectedOffDays.Contains("Saturday")" @onchange='(e) => ToggleOffDaySelectionAsync("Saturday", e.Value)' />
+                                        <label class="form-check-label small" for="offSat">@CalendarManager!.GetCalendarDayOfWeekName(DayOfWeek.Saturday)</label>
+                                    </div>
+                                    <div class="form-check d-flex align-items-center gap-2 mb-1">
+                                        <input class="form-check-input m-0" type="checkbox" id="offSun" checked="@selectedOffDays.Contains("Sunday")" @onchange='(e) => ToggleOffDaySelectionAsync("Sunday", e.Value)' />
+                                        <label class="form-check-label small" for="offSun">@CalendarManager!.GetCalendarDayOfWeekName(DayOfWeek.Sunday)</label>
+                                    </div>
+                                    <div class="form-check d-flex align-items-center gap-2 mb-1">
+                                        <input class="form-check-input m-0" type="checkbox" id="offMon" checked="@selectedOffDays.Contains("Monday")" @onchange='(e) => ToggleOffDaySelectionAsync("Monday", e.Value)' />
+                                        <label class="form-check-label small" for="offMon">@CalendarManager!.GetCalendarDayOfWeekName(DayOfWeek.Monday)</label>
+                                    </div>
+                                    <div class="form-check d-flex align-items-center gap-2 mb-0">
+                                        <input class="form-check-input m-0" type="checkbox" id="offTue" checked="@selectedOffDays.Contains("Tuesday")" @onchange='(e) => ToggleOffDaySelectionAsync("Tuesday", e.Value)' />
+                                        <label class="form-check-label small" for="offTue">@CalendarManager!.GetCalendarDayOfWeekName(DayOfWeek.Tuesday)</label>
                                     </div>
                                 </div>
+
+                                @* ستون دوم روزهای هفته: چهارشنبه تا جمعه *@
+                                <div class="col-6">
+                                    <div class="form-check d-flex align-items-center gap-2 mb-1">
+                                        <input class="form-check-input m-0" type="checkbox" id="offWed" checked="@selectedOffDays.Contains("Wednesday")" @onchange='(e) => ToggleOffDaySelectionAsync("Wednesday", e.Value)' />
+                                        <label class="form-check-label small" for="offWed">@CalendarManager!.GetCalendarDayOfWeekName(DayOfWeek.Wednesday)</label>
+                                    </div>
+                                    <div class="form-check d-flex align-items-center gap-2 mb-1">
+                                        <input class="form-check-input m-0" type="checkbox" id="offThu" checked="@selectedOffDays.Contains("Thursday")" @onchange='(e) => ToggleOffDaySelectionAsync("Thursday", e.Value)' />
+                                        <label class="form-check-label small" for="offThu">@CalendarManager!.GetCalendarDayOfWeekName(DayOfWeek.Thursday)</label>
+                                    </div>
+                                    <div class="form-check d-flex align-items-center gap-2 mb-0">
+                                        <input class="form-check-input m-0" type="checkbox" id="offFri" checked="@selectedOffDays.Contains("Friday")" @onchange='(e) => ToggleOffDaySelectionAsync("Friday", e.Value)' />
+                                        <label class="form-check-label small" for="offFri">@CalendarManager!.GetCalendarDayOfWeekName(DayOfWeek.Friday)</label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
 
                                 @* دکمه بستن پنجره تنظیمات پس از ذخیره خودکار تغییرات *@
                                 <div class="d-flex justify-content-end mt-2 border-top pt-2">
