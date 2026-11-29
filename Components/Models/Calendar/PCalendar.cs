@@ -260,6 +260,7 @@ namespace sqlite_web.Components.Models.Calendar
                 { "PCal_AdminPanel_ManualOutTimeLabel", new Dictionary<string, string> { { "fa", "ساعت خروج:" }, { "en", "Clock-Out Time:" }, { "tr", "Çıkış Saati:" }, { "ar", "وقت الخروج:" } } },
                 { "PCal_AdminPanel_ManualApplyChangesBtn", new Dictionary<string, string> { { "fa", "اعمال تغییرات" }, { "en", "Apply Changes" }, { "tr", "Değişiklikleri Uygula" }, { "ar", "تطبيق التغييرات" } } },
                 { "PCal_AdminPanel_ManualSubmitBtn", new Dictionary<string, string> { { "fa", "ثبت ساعت تردد" }, { "en", "Save Attendance" }, { "tr", "Geçiş Saatini Kaydet" }, { "ar", "حفظ وقت الحضور" } } },
+                { "PCal_Settings_EnableOvertimeLabel", new Dictionary<string, string> { { "fa", "محاسبه اضافه کاری" }, { "en", "Calculate Overtime" }, { "tr", "Fazla Mesai Hesapla" }, { "ar", "احتساب العمل الإضافي" } } },
                 { "EmpFormAddTitle", new Dictionary<string, string> { { "fa", "کارمند جدید" }, { "en", "New Employee" }, { "tr", "Yeni Personel" }, { "ar", "موظف جديد" } } },
                 { "EmpLabelName", new Dictionary<string, string> { { "fa", "نام و نام خانوادگی:" }, { "en", "Full Name:" }, { "tr", "Adı Soyadı:" }, { "ar", "الاسم الكامل:" } } },
                 { "EmpLabelCode", new Dictionary<string, string> { { "fa", "کد ملی / شناسایی (حداقل ۱۰ رقم):" }, { "en", "National / ID Code (Min 10 Digits):" }, { "tr", "Kimlik / Personel No (En az 10 Haneli):" }, { "ar", "الرقم الوطني / التعريفي (١٠ أرقام على الأقل):" } } },

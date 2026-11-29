@@ -802,13 +802,37 @@
                                         </div>
                                     </div>
 
-                                    <div class="mb-3">
-                                        <label class="form-label text-muted small mb-1">@CalendarManager.Translate("ThresholdLabel")</label>
-                                        <input type="number" @bind="AdminState.CurrentSettings.DeficitThresholdMinutes" class="form-control form-control-sm text-center fw-bold" placeholder="15" min="0" max="120" style="font-size: 12px;" />
-                                        <div class="form-text text-muted" style="font-size: 9.5px; margin-top: 4px; text-align: justify; line-height: 1.4;">
+                                    @* کادر تنظیم فعال بودن محاسبه اضافه کاری و آستانه تهاتر *@
+                                    <div class="mb-3 p-2 border rounded bg-light">
+                                        @* ردیف اول: عنوان محاسبه اضافه کاری و دکمه سوئیچ در دو سمت کادر *@
+                                        <div class="d-flex justify-content-between align-items-center pb-2 mb-2 border-bottom">
+                                            <label class="form-check-label fw-bold text-dark m-0" for="chkEnableOvertime" style="font-size: 11.5px; cursor: pointer;">
+                                                ⏱️ @CalendarManager.Translate("PCal_Settings_EnableOvertimeLabel")
+                                            </label>
+                                            <div class="form-check form-switch m-0">
+                                                <input class="form-check-input m-0" type="checkbox" id="chkEnableOvertime" style="cursor: pointer;" @bind="AdminState.CurrentSettings.EnableOvertimeCalculation" />
+                                            </div>
+                                        </div>
+
+                                        @* ردیف دوم: عنوان و کادر عددی آستانه تهاتر در یک خط *@
+                                        <div class="d-flex justify-content-between align-items-center gap-2">
+                                            <label class="form-label text-muted small m-0" style="font-size: 10.5px;">
+                                                @CalendarManager.Translate("ThresholdLabel")
+                                            </label>
+                                            <input type="number"
+                                                   disabled="@(!AdminState.CurrentSettings.EnableOvertimeCalculation)"
+                                                   @bind="AdminState.CurrentSettings.DeficitThresholdMinutes"
+                                                   class="form-control form-control-sm text-center fw-bold font-monospace flex-shrink-0"
+                                                   placeholder="15" min="0" max="120" style="width: 72px; height: 28px; font-size: 12px;" />
+                                        </div>
+
+                                        @* متن راهنمای نحوه محاسبه تهاتر *@
+                                        <div class="form-text text-muted mt-1" style="font-size: 9.5px; text-align: justify; line-height: 1.4;">
                                             @CalendarManager.Translate("ThresholdHelp")
                                         </div>
                                     </div>
+
+
 
                                     <div class="border-top pt-2 mb-2">
                                         <h6 class="fw-bold text-dark mb-2" style="font-size: 12px;">@CalendarManager.Translate("OffDaysTitle")</h6>

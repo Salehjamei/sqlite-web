@@ -1192,19 +1192,20 @@ namespace sqlite_web.Components.Pages
             double totalOvertimeMinutes = 0;
             double totalDeficitMinutes = 0;
 
-            // دریافت قوانین ساعت کاری و روزهای تعطیل از تنظیمات سرور
+            // دریافت قوانین ساعت کاری، روزهای تعطیل و وضعیت اضافه کاری از تنظیمات سرور
             var settings = AdminState.CurrentSettings;
             string startTimeStr = settings?.RegularStartTime ?? "07:00";
             string endTimeStr = settings?.RegularEndTime ?? "17:30";
             string offDaysStr = settings?.OffDaysOfWeek ?? "Saturday,Sunday";
             int thresholdMinutes = settings?.DeficitThresholdMinutes ?? 15;
+            bool isOvertimeEnabled = settings?.EnableOvertimeCalculation ?? true;
 
             TimeSpan regStart = TimeSpan.Parse(startTimeStr);
             TimeSpan regEnd = TimeSpan.Parse(endTimeStr);
             double maxExpectedRegularMinutes = (regEnd - regStart).TotalMinutes;
             var offDaysList = offDaysStr.Split(',').ToList();
 
-            // پیمایش رکوردهای ماهانه جهت محاسبه دقیق دقایق موظفی، اضافه کاری و کسری کار
+            // پیمایش رکوردهای ماهانه جهت محاسبه دقایق موظفی، اضافه کاری و کسری کار
             foreach (var rec in monthlyRecords)
             {
                 DateTime clockIn = rec.ClockInTime!.Value;
@@ -1217,10 +1218,13 @@ namespace sqlite_web.Components.Pages
                     continue;
                 }
 
-                // احتساب کل زمان کارکرد روزهای تعطیل هفته به عنوان ۱۰۰٪ اضافه کاری
+                // احتساب کل زمان کارکرد روزهای تعطیل هفته به عنوان اضافه کاری در صورت فعال بودن اضافه کاری
                 if (offDaysList.Contains(clockIn.DayOfWeek.ToString()))
                 {
-                    totalOvertimeMinutes += totalDuration;
+                    if (isOvertimeEnabled)
+                    {
+                        totalOvertimeMinutes += totalDuration;
+                    }
                     continue;
                 }
 
@@ -1228,7 +1232,7 @@ namespace sqlite_web.Components.Pages
                 DateTime regularEndThreshold = clockIn.Date.Add(regEnd);
 
                 // محاسبه اضافه کاری پیش از شروع رسمی شیفت
-                if (clockIn < regularStartThreshold)
+                if (isOvertimeEnabled && clockIn < regularStartThreshold)
                 {
                     var endOfEarlyOvertime = clockOut < regularStartThreshold ? clockOut : regularStartThreshold;
                     totalOvertimeMinutes += (endOfEarlyOvertime - clockIn).TotalMinutes;
@@ -1244,26 +1248,31 @@ namespace sqlite_web.Components.Pages
                     totalRegularMinutes += dayRegularMinutes;
                 }
 
-                // محاسبه کسری کار تنها برای روزهایی که کارکرد واقعی انجام شده است
-                if (rec.ClockOutTime.HasValue && dayRegularMinutes > 0 && dayRegularMinutes < maxExpectedRegularMinutes)
+                // محاسبه کسری کار برای روزهایی که کارکرد واقعی انجام شده است
+                if (isOvertimeEnabled && rec.ClockOutTime.HasValue && dayRegularMinutes > 0 && dayRegularMinutes < maxExpectedRegularMinutes)
                 {
                     totalDeficitMinutes += (maxExpectedRegularMinutes - dayRegularMinutes);
                 }
 
                 // محاسبه اضافه کاری پس از پایان رسمی شیفت
-                if (clockOut > regularEndThreshold)
+                if (isOvertimeEnabled && clockOut > regularEndThreshold)
                 {
                     DateTime effectiveOvertimeStart = clockIn > regularEndThreshold ? clockIn : regularEndThreshold;
                     totalOvertimeMinutes += (clockOut - effectiveOvertimeStart).TotalMinutes;
                 }
             }
 
-            // اعمال تهاتر کسری کار از اضافه کاری در صورت رسیدن مجموع کسری به آستانه تعیین‌شده
-            if (totalDeficitMinutes >= thresholdMinutes)
+            // اعمال تهاتر کسری کار از اضافه کاری در صورت فعال بودن اضافه کاری و رسیدن به آستانه
+            if (isOvertimeEnabled && totalDeficitMinutes >= thresholdMinutes)
             {
                 double compensation = Math.Min(totalOvertimeMinutes, totalDeficitMinutes);
                 totalOvertimeMinutes -= compensation;
                 totalRegularMinutes += compensation;
+            }
+            else if (!isOvertimeEnabled)
+            {
+                // صفر کردن کامل اضافه کاری در صورت غیرفعال بودن در تنظیمات
+                totalOvertimeMinutes = 0;
             }
 
             // قالب‌بندی خروجی نهایی ساعات موظفی و اضافه کاری به فرمت ساعت و دقیقه
@@ -1275,6 +1284,7 @@ namespace sqlite_web.Components.Pages
             int overMins = (int)(totalOvertimeMinutes % 60);
             TotalOvertimeHours = $"{overHours:00}:{overMins:00}";
         }
+
         protected void OpenSettingsModal()
         {
             if (!canEditPerm || !AdminState.isCurrentUserSuperAdmin) return;
@@ -1285,9 +1295,18 @@ namespace sqlite_web.Components.Pages
             selectedOffDays = current.OffDaysOfWeek.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).ToList();
             showSettingsModal = true;
         }
+        // ذخیره تنظیمات ساعت کاری، روزهای تعطیل، وضعیت اضافه کاری و آستانه تهاتر
         protected async Task SaveSettingsData()
         {
-            bool success = await AdminState.SaveWorkSettingsAsync(settingsStartTime, settingsEndTime, selectedOffDays);
+            // ارسال مقادیر فرم تنظیمات به سرویس مرکزی برای ذخیره در دیتابیس
+            bool success = await AdminState.SaveWorkSettingsAsync(
+                settingsStartTime,
+                settingsEndTime,
+                selectedOffDays,
+                AdminState.CurrentSettings.EnableOvertimeCalculation
+            );
+
+            // بستن پنجره تنظیمات و نمایش اعلان موفقیت در صورت ذخیره شدن
             if (success)
             {
                 showSettingsModal = false;
@@ -1298,8 +1317,11 @@ namespace sqlite_web.Components.Pages
                     isError: false
                 );
             }
+
+            // به‌روزرسانی رابط کاربری صفحه
             await InvokeAsync(StateHasChanged);
         }
+
 
         protected void ToggleOffDaySelection(string dayName, object? checkedValue)
         {
