@@ -21,6 +21,11 @@ namespace sqlite_web.Components.Pages
         [Inject] public SystemErrorLoggerService ErrorLogger { get; set; } = default!;
         // تزریق سرویس متمرکز ذخیره‌سازی تصاویر پرسنلی
         [Inject] public ImageStorageService ImageStorage { get; set; } = default!;
+        // متغیرهای سلکتور سه‌تایی تاریخ شروع به کار (سال، ماه و روز) در فرم ثبت و ویرایش کارمند
+        protected string empHireYear { get; set; } = string.Empty;
+        protected string empHireMonth { get; set; } = string.Empty;
+        protected string empHireDay { get; set; } = string.Empty;
+        protected string empHireDateError { get; set; } = string.Empty;
 
         // نگهداری نام فیلدی که دچار خطای اعتبارسنجی شده است ("Name", "Code", "Phone")
         protected string EmpErrorField { get; set; } = string.Empty;
@@ -384,11 +389,20 @@ namespace sqlite_web.Components.Pages
                 await ErrorLogger.LogBackendErrorAsync("AdminPanel.RefreshDataAsync", ex, AdminState.CurrentOnlineAdmin?.Id, AdminState.adminUsername, null, CurrentLanguage);
             }
         }
-        // مدیریت مودال های فرم پرسنل و منوهای آبشاری
+        // باز کردن مودال ثبت کارمند جدید همراه با مقداردهی پیش‌فرض تاریخ شروع به کار به تاریخ روز جاری
         public void OpenAddEmployeeModal()
         {
             CloseAllMobileDropdowns();
             CancelEmpEdit();
+
+            // پاکسازی پیام خطا و تنظیم تاریخ شروع به کار روی امروز در تقویم فعال
+            empHireDateError = string.Empty;
+            if (CalendarManager == null) CalendarManager = new sqlite_web.Components.Models.Calendar.PCalendar();
+            CalendarManager.SyncFormCalendarFields(DateTime.Today, DateTime.Today);
+            empHireYear = CalendarManager.ManualInYear ?? string.Empty;
+            empHireMonth = CalendarManager.ManualInMonth ?? string.Empty;
+            empHireDay = CalendarManager.ManualInDay ?? string.Empty;
+
             showEmpFormModal = true;
         }
 
@@ -513,6 +527,20 @@ namespace sqlite_web.Components.Pages
                     await SetEmpValidationErrorAsync("Code", "empCodeInput", dupKey);
                     return;
                 }
+                // محاسبه و کنترل اعتبار تاریخ شروع به کار نسبت به اولین حضور ثبت‌شده کارمند
+                empHireDateError = string.Empty;
+                DateTime selectedHireDate = CalendarManager.ParseFormFieldsToDateTime(empHireYear, empHireMonth, empHireDay, "12:00").Date;
+
+                if (isEmpEditMode && _editingEmployeeId.HasValue)
+                {
+                    DateTime? earliestAttDate = await PersonnelSvc.GetEarliestAttendanceDateAsync(_editingEmployeeId.Value);
+                    if (earliestAttDate.HasValue && selectedHireDate > earliestAttDate.Value.Date)
+                    {
+                        string formattedFirstAtt = CalendarManager.GetDynamicFormattedDate(earliestAttDate.Value);
+                        empHireDateError = string.Format(CalendarManager.Translate("PCal_Emp_HireDateAfterAttendanceErr"), formattedFirstAtt);
+                        return;
+                    }
+                }
 
                 // ارسال اطلاعات فرم به سرویس پرسنل جهت ثبت رکورد جدید یا به‌روزرسانی پرونده موجود به صورت ایزوله
                 var result = await PersonnelSvc.SaveOrUpdateEmployeeAsync(
@@ -525,7 +553,8 @@ namespace sqlite_web.Components.Pages
                     mainCatId: newEmpMainCatId > 0 ? newEmpMainCatId : null,
                     sub1CatId: newEmpSub1CatId > 0 ? newEmpSub1CatId : null,
                     sub2CatId: newEmpSub2CatId > 0 ? newEmpSub2CatId : null,
-                    createdByAdminId: AdminState.CurrentOnlineAdmin?.Id
+                    createdByAdminId: AdminState.CurrentOnlineAdmin?.Id,
+                    hireDate: selectedHireDate
                 );
 
                 // در صورت انجام موفق عملیات در سرویس، اعلان مناسب صادر می‌شود
@@ -605,6 +634,13 @@ namespace sqlite_web.Components.Pages
             newEmpMainCatId = emp.MainCategoryId ?? 0;
             newEmpSub1CatId = emp.SubCategory1Id ?? 0;
             newEmpSub2CatId = emp.SubCategory2Id ?? 0;
+            empHireDateError = string.Empty;
+            if (CalendarManager == null) CalendarManager = new sqlite_web.Components.Models.Calendar.PCalendar();
+            DateTime initialHire = emp.HireDate.Year > 1900 ? emp.HireDate : DateTime.Today;
+            CalendarManager.SyncFormCalendarFields(initialHire, initialHire);
+            empHireYear = CalendarManager.ManualInYear ?? string.Empty;
+            empHireMonth = CalendarManager.ManualInMonth ?? string.Empty;
+            empHireDay = CalendarManager.ManualInDay ?? string.Empty;
             // نمایش پنجره مودال فرم
             showEmpFormModal = true;
         }

@@ -49,6 +49,13 @@
                         <button type="button" class="btn-modern btn-modern-primary @(ActivePage == "panel" ? "active-custom" : "")" @onclick='() => NavigateToPage("/admin/panel")'>
                             @CalendarManager.Translate("PersonnelManagementBtn")
                         </button>      
+                        @* دکمه ورود به صفحه ماهنامه جامع و عملیات کارکرد روزانه *@
+                        <button type="button"
+                                class="btn-modern btn-modern-success @(ActivePage == "monthly" ? "active-custom" : "")"
+                                @onclick='() => NavigateToPage("/admin/monthly-report")'>
+                            📊 @CalendarManager.Translate("PCal_Monthly_NavBtn")
+                        </button>
+
                         @* دکمه کشویی سطوح دسترسی مخصوص سوپر ادمین همراه با زیرمنوی صفحات مدیریتی *@
                         @if (AdminState.isCurrentUserSuperAdmin)
                         {

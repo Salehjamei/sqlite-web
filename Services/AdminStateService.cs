@@ -227,12 +227,11 @@ namespace sqlite_web.Services
                 await _dbContext.SaveChangesAsync();
             }
         }
-        // احراز هویت مدیر، تولید توکن نشست و ثبت رویداد ورود چندزبانه در تاریخچه اعلانات
-        public async Task<bool> LoginAsync(string username, string password)
+        // احراز هویت مدیر، تولید توکن نشست و ثبت رویداد ورود چندزبانه همراه با مختصات مکانی در تاریخچه اعلانات
+        public async Task<bool> LoginAsync(string username, string password, string? clientLocation = null)
         {
             if (_dbContext == null) return false;
 
-            // بازیابی زبان فعلی سیستم از حافظه مرورگر برای ترجمه پیام‌های بازخورد ورود
             string currentLang = "fa";
             try
             {
@@ -245,6 +244,9 @@ namespace sqlite_web.Services
             catch { }
 
             var pCal = new sqlite_web.Components.Models.Calendar.PCalendar { CurrentLanguage = currentLang };
+            string locDisplay = string.IsNullOrWhiteSpace(clientLocation)
+                ? pCal.Translate("PCal_Loc_UnknownLocation")
+                : clientLocation;
 
             try
             {
@@ -252,15 +254,15 @@ namespace sqlite_web.Services
                 var admin = await _dbContext.Admins.FirstOrDefaultAsync(a =>
                     a.Username.ToLower() == username.ToLower() && a.Password == password);
 
-                // ثبت تلاش ورود ناموفق در صورت اشتباه بودن نام کاربری یا رمز عبور
+                // ثبت تلاش ورود ناموفق همراه با موقعیت جغرافیایی در صورت اشتباه بودن نام کاربری یا رمز عبور
                 if (admin == null)
                 {
                     FeedbackMessage = pCal.Translate("PCal_Login_InvalidCredentials");
                     string coloredAttempt = $"<span style='color: #dc3545; font-weight: 900;'>«{username}»</span>";
                     await RecordSecurityLogAsync(
                         subCategory: "AdminLogin",
-                        messageKey: "PCal_Security_Log_LoginFailed",
-                        args: new object[] { coloredAttempt },
+                        messageKey: "PCal_Security_Log_LoginFailedLoc",
+                        args: new object[] { coloredAttempt, locDisplay },
                         notificationType: "Error",
                         actorAdminId: null,
                         actorAdminUsername: username
@@ -268,15 +270,15 @@ namespace sqlite_web.Services
                     return false;
                 }
 
-                // ثبت تلاش ورود حساب مسدودشده (فریز) در تاریخچه امنیتی سرور
+                // ثبت تلاش ورود حساب مسدودشده (فریز) همراه با موقعیت جغرافیایی در تاریخچه امنیتی سرور
                 if (admin.IsFrozen)
                 {
                     FeedbackMessage = pCal.Translate("PCal_Login_AccountFrozen");
                     string coloredFrozen = $"<span style='color: #dc3545; font-weight: 900;'>«{admin.Username}»</span>";
                     await RecordSecurityLogAsync(
                         subCategory: "TokenRestricted",
-                        messageKey: "PCal_Security_Log_LoginFrozenAttempt",
-                        args: new object[] { coloredFrozen },
+                        messageKey: "PCal_Security_Log_LoginFrozenLoc",
+                        args: new object[] { coloredFrozen, locDisplay },
                         notificationType: "Error",
                         actorAdminId: admin.Id,
                         actorAdminUsername: admin.Username
@@ -293,15 +295,14 @@ namespace sqlite_web.Services
                 _dbContext.Admins.Update(admin);
                 await _dbContext.SaveChangesAsync();
 
-                // علامت‌گذاری نشست به عنوان ثبت‌شده جهت جلوگیری از ثبت هم‌زمان لاگ آنلاین شدن
                 _hasLoggedOnlineSession = true;
 
-                // ثبت رویداد ورود موفق ادمین در جدول تاریخچه اعلانات سرور
+                // ثبت رویداد ورود موفق ادمین همراه با موقعیت جغرافیایی در جدول تاریخچه اعلانات سرور
                 string coloredLoginName = $"<span style='color: #dc3545; font-weight: 900;'>«{admin.Username}»</span>";
                 await RecordSecurityLogAsync(
                     subCategory: "AdminLogin",
-                    messageKey: "PCal_Security_Log_LoginSuccess",
-                    args: new object[] { coloredLoginName },
+                    messageKey: "PCal_Security_Log_LoginSuccessLoc",
+                    args: new object[] { coloredLoginName, locDisplay },
                     notificationType: "Success",
                     actorAdminId: admin.Id,
                     actorAdminUsername: admin.Username
@@ -324,6 +325,22 @@ namespace sqlite_web.Services
                 FeedbackMessage = pCal.Translate("PCal_Login_SystemError");
                 return false;
             }
+        }
+        // ثبت تلاش ورود ناقص (خالی بودن نام کاربری یا رمز عبور) همراه با موقعیت جغرافیایی
+        public async Task LogEmptyLoginAttemptAsync(string? attemptedUser, string? clientLocation = null)
+        {
+            string locText = string.IsNullOrWhiteSpace(clientLocation) ? "نامشخص" : clientLocation;
+            string userLabel = string.IsNullOrWhiteSpace(attemptedUser) ? "خالی" : attemptedUser;
+            string coloredUser = $"<span style='color: #dc3545; font-weight: 900;'>«{userLabel}»</span>";
+
+            await RecordSecurityLogAsync(
+                subCategory: "AdminLogin",
+                messageKey: "PCal_Security_Log_LoginEmptyFieldsLoc",
+                args: new object[] { coloredUser, locText },
+                notificationType: "Warning",
+                actorAdminId: null,
+                actorAdminUsername: userLabel
+            );
         }
         /// متد خروج مرکزی سیستم، ابطال همزمان سشن و ثبت رویداد خروج در تاریخچه اعلانات
         public async Task LogoutAsync()

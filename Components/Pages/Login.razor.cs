@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
+using sqlite_web.Services;
 using System.Threading.Tasks;
 
 namespace sqlite_web.Components.Pages
@@ -9,6 +10,10 @@ namespace sqlite_web.Components.Pages
     {
         [Inject]
         private NavigationManager NavigationManager { get; set; } = default!;
+
+        // تزریق سرویس موقعیت مکانی جهت ثبت مختصات جغرافیایی ورود و تلاش‌های ناموفق در لاگ سیستم
+        [Inject]
+        private GeoLocationService GeoService { get; set; } = default!;
 
         [SupplyParameterFromForm]
         public string? Username { get; set; }
@@ -50,21 +55,27 @@ namespace sqlite_web.Components.Pages
             }
             catch
             {
-                // mhar khataie adame dastrasie daryaft sessional مرورگر
+                // مهار خطای عدم دسترسی به حافظه مرورگر
             }
             await InvokeAsync(StateHasChanged);
         }
 
+        // بررسی فرم ورود، دریافت موقعیت مکانی و ثبت تمامی رویدادها (موفق، رمز اشتباه یا فیلد خالی) در سرور
         private async Task HandleLogin()
         {
+            // دریافت مختصات جغرافیایی دستگاه در لحظه تلاش برای ورود
+            var locResult = await GeoService.GetCurrentDeviceLocationAsync();
+            string? coords = locResult.Success ? locResult.FormattedCoordinates : null;
+
             if (string.IsNullOrWhiteSpace(Username) || string.IsNullOrWhiteSpace(Password))
             {
                 string requiredMsg = CalendarManager.Translate("PCal_Login_RequiredFields");
                 AdminState.FeedbackMessage = $"❌ {requiredMsg}";
+                await AdminState.LogEmptyLoginAttemptAsync(Username, coords);
                 return;
             }
 
-            bool loginResult = await AdminState.LoginAsync(Username, Password);
+            bool loginResult = await AdminState.LoginAsync(Username, Password, coords);
 
             if (loginResult)
             {

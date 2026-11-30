@@ -146,6 +146,8 @@ namespace sqlite_web.Components.Layout
                 "/admin/manage-admins" => "AccessPageTitle",
                 "/admin/locations" => "PCal_Loc_PageTitle",
                 "/admin/notifications" or "/admin/notificationlogs" => "PCal_AdminNotif_ModalTitle",
+                "/admin/monthly-report" => "PCal_Monthly_NavBtn",
+
                 _ => uriPath
             };
 
@@ -316,6 +318,11 @@ namespace sqlite_web.Components.Layout
             if (url.Contains("/admin/panel", StringComparison.OrdinalIgnoreCase))
             {
                 ActivePage = "panel";
+            }
+            // بررسی فعال بودن صفحه ماهنامه جامع و عملیات کارکرد
+            else if (url.Contains("/admin/monthly-report", StringComparison.OrdinalIgnoreCase))
+            {
+                ActivePage = "monthly";
             }
             // بررسی فعال بودن صفحه مدیریت سطوح دسترسی و مدیران
             else if (url.Contains("/admin/manage-admins", StringComparison.OrdinalIgnoreCase))

@@ -1,0 +1,81 @@
+/* رنگ‌بندی سلول‌های هر ردیف بر اساس وضعیت روز در ماهنامه */
+tr.row-complete > td {
+    background-color: #e6f7ed !important;
+}
+
+tr.row-incomplete > td {
+    background-color: #fff2f2 !important;
+}
+
+tr.row-absent > td {
+    background-color: #ffd6d6 !important;
+    color: #842029 !important;
+}
+
+tr.row-holiday > td {
+    background-color: #fff8d6 !important;
+}
+
+tr.row-manual > td {
+    background-color: #e6f0ff !important;
+}
+
+tr.row-paid-leave > td {
+    background-color: #e0f7fa !important;
+}
+
+tr.row-sick-leave > td {
+    background-color: #f3e8ff !important;
+}
+
+tr.row-unpaid-leave > td {
+    background-color: #f8d7da !important;
+    color: #58151c !important;
+}
+
+/* استایل جدول جزئیات ورود و خروج‌های متعدد یک روز */
+.sub-logs-box {
+    background-color: #ffffff;
+    border: 1px dashed #6c757d;
+    border-radius: 6px;
+    padding: 8px 10px;
+}
+
+/* تنظیمات ویژه چاپ مستقیم ماهنامه */
+@media print {
+    .no-print,
+    .top-row,
+    .navbar-system {
+        display: none !important;
+    }
+
+    .container {
+        max-width: 100% !important;
+        width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+
+    table {
+        font-size: 10px !important;
+    }
+}
+/* رنگ‌بندی دوگانه یکپارچه در کل عرض ردیف (نصف قرمز غیبت/ناقص و نصف طلایی اضافه کاری) */
+tr.row-absent-with-overtime {
+    background: linear-gradient(90deg, #fff3cd 0%, #fff3cd 50%, #ffd6d6 50%, #ffd6d6 100%) !important;
+    color: #5c1922 !important;
+}
+
+tr.row-incomplete-with-overtime {
+    background: linear-gradient(90deg, #fff3cd 0%, #fff3cd 50%, #ffe8e8 50%, #ffe8e8 100%) !important;
+}
+
+tr.row-complete-with-overtime {
+    background: linear-gradient(90deg, #fff3cd 0%, #fff3cd 50%, #e6f7ed 50%, #e6f7ed 100%) !important;
+}
+
+    tr.row-absent-with-overtime > td,
+    tr.row-incomplete-with-overtime > td,
+    tr.row-complete-with-overtime > td {
+        background-color: transparent !important;
+    }

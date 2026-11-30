@@ -137,7 +137,7 @@ namespace sqlite_web.Services
                 e.PersonnelCode == code && (!excludeEmployeeId.HasValue || e.Id != excludeEmployeeId.Value));
         }
 
-        // ثبت کارمند جدید یا ویرایش اطلاعات کارمند موجود به صورت ایزوله و بازگرداندن شیء نهایی و وضعیت تغییر نمایش کیوسک
+        // ثبت کارمند جدید یا ویرایش اطلاعات کارمند موجود همراه با ذخیره تاریخ شروع به کار (HireDate)
         public async Task<(Employee? SavedEmployee, bool VisibilityChanged)> SaveOrUpdateEmployeeAsync(
             int? editingId,
             string fullName,
@@ -148,7 +148,8 @@ namespace sqlite_web.Services
             int? mainCatId,
             int? sub1CatId,
             int? sub2CatId,
-            int? createdByAdminId = null)
+            int? createdByAdminId = null,
+            DateTime? hireDate = null)
         {
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -169,6 +170,11 @@ namespace sqlite_web.Services
                 emp.SubCategory1Id = sub1CatId;
                 emp.SubCategory2Id = sub2CatId;
 
+                if (hireDate.HasValue && hireDate.Value.Year > 1900)
+                {
+                    emp.HireDate = hireDate.Value.Date;
+                }
+
                 db.Employees.Update(emp);
                 await db.SaveChangesAsync();
                 return (emp, visibilityChanged);
@@ -185,9 +191,8 @@ namespace sqlite_web.Services
                     MainCategoryId = mainCatId,
                     SubCategory1Id = sub1CatId,
                     SubCategory2Id = sub2CatId,
-                    HireDate = DateTime.Now,
-                    CreatedByAdminId = createdByAdminId,
-
+                    HireDate = (hireDate.HasValue && hireDate.Value.Year > 1900) ? hireDate.Value.Date : DateTime.Today,
+                    CreatedByAdminId = createdByAdminId
                 };
 
                 db.Employees.Add(newEmp);
@@ -195,7 +200,30 @@ namespace sqlite_web.Services
                 return (newEmp, false);
             }
         }
-        // واکشی اطلاعات زنده یک کارمند از دیتابیس برای نمایش در ماژول پروفایل (بررسی عدم حذف شدن کارمند)
+        // به‌روزرسانی مستقیم تاریخ شروع به کار پرسنل از داخل مودال پروفایل با کنترل اولین تردد
+        public async Task<(bool Success, string? ConflictDateFormatted)> UpdateEmployeeHireDateAsync(
+            int employeeId,
+            DateTime newHireDate,
+            sqlite_web.Components.Models.Calendar.PCalendar calManager)
+        {
+            var earliestAtt = await GetEarliestAttendanceDateAsync(employeeId);
+            if (earliestAtt.HasValue && newHireDate.Date > earliestAtt.Value.Date)
+            {
+                return (false, calManager.GetDynamicFormattedDate(earliestAtt.Value));
+            }
+
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            var emp = await db.Employees.FirstOrDefaultAsync(e => e.Id == employeeId);
+            if (emp == null) return (false, null);
+
+            emp.HireDate = newHireDate.Date;
+            db.Employees.Update(emp);
+            await db.SaveChangesAsync();
+            return (true, null);
+        }
+
         public async Task<Employee?> GetEmployeeByIdAsync(int employeeId)
         {
             using var scope = _scopeFactory.CreateScope();
@@ -544,7 +572,459 @@ namespace sqlite_web.Services
                 ExpectedWorkingDaysInMonth = expectedWorkingDays
             };
         }
+        // وضعیت روز در جدول ماهنامه جامع پرسنل
+        public enum DailySheetStatus
+        {
+            Complete,       // کارکرد کامل موظفی (سبز)
+            Incomplete,     // کارکرد ناقص موظفی (قرمز ملایم)
+            Absent,         // غیبت تاییدنشده - بدون کسر خودکار (قرمز)
+            Holiday,        // روز تعطیل هفتگی یا تعطیل خاص تقویم (زرد)
+            ManualOverride, // اصلاح دستی ساعت توسط ادمین (آبی)
+            PaidLeave,      // مرخصی با حقوق - بدون کسر (فیروزه‌ای)
+            SickLeave,      // مرخصی استعلاجی پزشکی - بدون کسر (بنفش ملایم)
+            UnpaidLeave     // مرخصی بدون حقوق - کسر معادل یک روز موظفی کامل (قرمز تیره)
+        }
 
+        // مدل نمایشی و محاسباتی هر ردیف روز در ماهنامه جامع
+        public class MonthlyDaySheetItem
+        {
+            public DateTime Date { get; set; }
+            public string FormattedDate { get; set; } = string.Empty;
+            public string DayName { get; set; } = string.Empty;
+            public bool IsHoliday { get; set; }
+            public bool IsManuallyOverridden { get; set; }
+            public string DayStatusType { get; set; } = "Normal";
+            public DailySheetStatus Status { get; set; }
+
+            // لیست تمام ورود و خروج‌های ثبت‌شده در همین روز
+            public List<Attendance> DayAttendances { get; set; } = new();
+
+            // دقایق محاسبه‌شده یا دستی ثبت‌شده
+            public int RegularMinutes { get; set; }
+            public int OvertimeMinutes { get; set; }
+            public int LateArrivalMinutes { get; set; }
+            public int LatePenaltyDeductedMinutes { get; set; }
+            public int UnpaidAbsenceDeductedMinutes { get; set; }
+            public string? AdminNote { get; set; }
+
+            // خروجی‌های قالب‌بندی‌شده ساعت و دقیقه
+            public string RegularFormatted => $"{RegularMinutes / 60:00}:{RegularMinutes % 60:00}";
+            public string OvertimeFormatted => $"{OvertimeMinutes / 60:00}:{OvertimeMinutes % 60:00}";
+            public string TotalFormatted => $"{(RegularMinutes + OvertimeMinutes) / 60:00}:{(RegularMinutes + OvertimeMinutes) % 60:00}";
+            public string LatePenaltyFormatted => (LatePenaltyDeductedMinutes + UnpaidAbsenceDeductedMinutes) > 0
+                ? $"{(LatePenaltyDeductedMinutes + UnpaidAbsenceDeductedMinutes) / 60:00}:{(LatePenaltyDeductedMinutes + UnpaidAbsenceDeductedMinutes) % 60:00}"
+                : "-";
+        }
+        // مدل خروجی کل ماهنامه یک کارمند در ماه انتخاب‌شده
+        public class EmployeeMonthlySheetResult
+        {
+            public List<MonthlyDaySheetItem> Days { get; set; } = new();
+            public string TotalRegularHours { get; set; } = "00:00";
+            public string TotalOvertimeHours { get; set; } = "00:00";
+            public string TotalCombinedHours { get; set; } = "00:00";
+            public string TotalLatePenaltyHours { get; set; } = "00:00";
+            public int WorkedDaysCount { get; set; }
+            public int ExpectedWorkingDaysCount { get; set; }
+            public int AbsentDaysCount { get; set; }
+        }
+        // واکشی و محاسبه کامل ماهنامه یک کارمند برای یک سال و ماه مشخص همراه با مرخصی‌ها، اصلاحات دستی و قانون دقیق دیرکرد
+        public async Task<EmployeeMonthlySheetResult> GetEmployeeMonthlySheetAsync(
+            int employeeId,
+            int targetYear,
+            int targetMonth,
+            sqlite_web.Components.Models.Calendar.PCalendar calManager,
+            sqlite_web.Components.Models.Admin.WorkSettings? settings)
+        {
+            // ایجاد اسکوپ ایزوله دیتابیس جهت جلوگیری از تداخل هم‌زمانی DbContext در Blazor
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            var result = new EmployeeMonthlySheetResult();
+
+            // واکشی تمام رکوردهای تردد ثبت‌شده کارمند به ترتیب زمان ورود از دیتابیس
+            var allEmpAttendances = await db.Attendances
+                .Where(a => a.EmployeeId == employeeId && a.ClockInTime.HasValue)
+                .OrderBy(a => a.ClockInTime)
+                .ToListAsync();
+
+            // واکشی تمام اصلاحات دستی و مرخصی‌های تاییدشده توسط ادمین برای این کارمند
+            var manualOverrides = await db.DailyWorkSummaries
+                .Where(d => d.EmployeeId == employeeId)
+                .ToListAsync();
+
+            // استخراج قوانین ساعت کاری، فرجه تاخیر ورود و روزهای تعطیل از تنظیمات سرور
+            string startTimeStr = settings?.RegularStartTime ?? "07:00";
+            string endTimeStr = settings?.RegularEndTime ?? "17:30";
+            string offDaysStr = settings?.OffDaysOfWeek ?? "Saturday,Sunday";
+            int lateGraceMinutes = settings?.DeficitThresholdMinutes ?? 15;
+            bool isOvertimeEnabled = settings?.EnableOvertimeCalculation ?? true;
+
+            // تبدیل ساعات شروع و پایان موظفی به TimeSpan و محاسبه سقف دقایق موظفی یک روز کامل (مثلاً ۱۰:۳۰ معادل ۶۳۰ دقیقه)
+            TimeSpan regStart = TimeSpan.TryParse(startTimeStr, out var s) ? s : TimeSpan.FromHours(7);
+            TimeSpan regEnd = TimeSpan.TryParse(endTimeStr, out var e) ? e : TimeSpan.FromHours(17).Add(TimeSpan.FromMinutes(30));
+            int maxExpectedRegularMinutes = Math.Max(0, (int)(regEnd - regStart).TotalMinutes);
+
+            // تبدیل لیست روزهای تعطیل هفتگی و روزهای تعطیل خاص تقویم به کالکشن‌های قابل جستجو
+            var offDaysList = offDaysStr.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
+                                        .Select(d => d.Trim())
+                                        .ToList();
+
+            var specialHolidayDates = (settings?.SpecialHolidays ?? string.Empty)
+                                        .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
+                                        .Select(d => d.Trim())
+                                        .ToHashSet();
+
+            // محاسبه تعداد روزهای واقعی ماه انتخاب‌شده بر اساس تقویم فعال (۲۸، ۲۹، ۳۰ یا ۳۱ روز)
+            int daysInMonth = calManager.GetDaysInMonthDynamic(targetYear.ToString(), targetMonth.ToString("D2"));
+
+            // متغیرهای تجمیعی دقایق کل ماه
+            int sumRegularMinutes = 0;
+            int sumOvertimeMinutes = 0;
+            int sumTotalDeductionMinutes = 0;
+            // پیمایش تک‌تک روزهای ماه از روز اول تا آخرین روز ماه
+            for (int day = 1; day <= daysInMonth; day++)
+            {
+                // تبدیل تاریخ روز جاری در تقویم فعال به تاریخ میلادی استاندارد
+                DateTime currentDayDate = calManager.ParseFormFieldsToDateTime(
+                    targetYear.ToString(),
+                    targetMonth.ToString("D2"),
+                    day.ToString("D2"),
+                    "12:00"
+                ).Date;
+
+                // بررسی تعطیل بودن روز (تعطیل هفتگی یا تعطیل خاص ثبت‌شده در تقویم)
+                bool isHoliday = offDaysList.Contains(currentDayDate.DayOfWeek.ToString())
+                                 || specialHolidayDates.Contains(currentDayDate.ToString("yyyy-MM-dd"));
+
+                // افزایش شمارنده روزهای کاری موظفی ماه در صورت غیرتعطیل بودن روز
+                if (!isHoliday) result.ExpectedWorkingDaysCount++;
+
+                // استخراج تمام ترددهای ثبت‌شده کارمند در همین روز به ترتیب زمان ورود
+                var dayLogs = allEmpAttendances
+                    .Where(a => a.ClockInTime!.Value.Date == currentDayDate)
+                    .OrderBy(a => a.ClockInTime)
+                    .ToList();
+
+                // بررسی وجود ثبت دستی یا تایید مرخصی توسط ادمین برای این تاریخ
+                var savedOverride = manualOverrides.FirstOrDefault(m => m.WorkDate.Date == currentDayDate && m.IsManuallyOverridden);
+
+                var dayItem = new MonthlyDaySheetItem
+                {
+                    Date = currentDayDate,
+                    FormattedDate = calManager.GetDynamicFormattedDate(currentDayDate),
+                    DayName = calManager.GetDynamicDayName(currentDayDate),
+                    IsHoliday = isHoliday,
+                    DayAttendances = dayLogs
+                };
+
+                // حالت اول: روز دارای ثبت دستی یا مرخصی تاییدشده توسط ادمین (همراه با حفظ اضافه کاری واقعی روز)
+                if (savedOverride != null)
+                {
+                    dayItem.IsManuallyOverridden = true;
+                    dayItem.DayStatusType = savedOverride.DayStatusType;
+                    dayItem.AdminNote = savedOverride.AdminNote;
+
+                    // محاسبه اضافه کاری واقعی روز در صورت وجود تردد خارج از شیفت (حتی اگر برای تایم موظفی مرخصی ثبت شده باشد)
+                    int actualOvertimeMins = 0;
+                    if (isOvertimeEnabled && dayLogs.Any())
+                    {
+                        double tempOver = 0;
+                        foreach (var rec in dayLogs)
+                        {
+                            DateTime cIn = rec.ClockInTime!.Value;
+                            DateTime cOut = rec.ClockOutTime ?? DateTime.Now;
+                            double dur = (cOut - cIn).TotalMinutes;
+                            if (dur <= 0) continue;
+
+                            if (isHoliday) { tempOver += dur; continue; }
+
+                            DateTime sStart = currentDayDate.Add(regStart);
+                            DateTime sEnd = currentDayDate.Add(regEnd);
+                            if (cIn < sStart) tempOver += ((cOut < sStart ? cOut : sStart) - cIn).TotalMinutes;
+                            if (cOut > sEnd) tempOver += (cOut - (cIn > sEnd ? cIn : sEnd)).TotalMinutes;
+                        }
+                        actualOvertimeMins = (int)Math.Round(tempOver);
+                    }
+                    // مرخصی با حقوق: بدون کسر از ساعت کاری + حفظ اضافه کاری احتمالی
+                    if (savedOverride.DayStatusType == "PaidLeave")
+                    {
+                        dayItem.RegularMinutes = 0;
+                        dayItem.OvertimeMinutes = actualOvertimeMins;
+                        dayItem.Status = DailySheetStatus.PaidLeave;
+                        if (dayItem.OvertimeMinutes > 0) result.WorkedDaysCount++;
+                    }
+                    // مرخصی استعلاجی پزشکی: بدون کسر از ساعت کاری + حفظ اضافه کاری احتمالی
+                    else if (savedOverride.DayStatusType == "SickLeave")
+                    {
+                        dayItem.RegularMinutes = 0;
+                        dayItem.OvertimeMinutes = actualOvertimeMins;
+                        dayItem.Status = DailySheetStatus.SickLeave;
+                        if (dayItem.OvertimeMinutes > 0) result.WorkedDaysCount++;
+                    }
+                    // مرخصی بدون حقوق: کسر معادل یک روز موظفی کامل (مثلاً ۱۰:۳۰) + حفظ اضافه کاری احتمالی
+                    else if (savedOverride.DayStatusType == "UnpaidLeave")
+                    {
+                        dayItem.RegularMinutes = 0;
+                        dayItem.OvertimeMinutes = actualOvertimeMins;
+                        dayItem.UnpaidAbsenceDeductedMinutes = maxExpectedRegularMinutes;
+                        dayItem.Status = DailySheetStatus.UnpaidLeave;
+                        result.AbsentDaysCount++;
+                        if (dayItem.OvertimeMinutes > 0) result.WorkedDaysCount++;
+                    }
+                    // اصلاح دستی مستقیم ساعت موظفی و اضافه کاری نهایی روز توسط ادمین
+                    else
+                    {
+                        dayItem.RegularMinutes = savedOverride.FinalRegularMinutes;
+                        dayItem.OvertimeMinutes = isOvertimeEnabled ? savedOverride.FinalOvertimeMinutes : 0;
+                        dayItem.Status = DailySheetStatus.ManualOverride;
+                        if (dayItem.RegularMinutes > 0 || dayItem.OvertimeMinutes > 0)
+                            result.WorkedDaysCount++;
+                    }
+                }
+                // حالت دوم: محاسبه خودکار سیستم بر اساس ترددهای ثبت‌شده (غیبت تاییدنشده هیچ کسری خودکاری ندارد)
+                else
+                {
+                    if (!dayLogs.Any())
+                    {
+                        dayItem.RegularMinutes = 0;
+                        dayItem.OvertimeMinutes = 0;
+                        dayItem.Status = isHoliday ? DailySheetStatus.Holiday : DailySheetStatus.Absent;
+                        if (!isHoliday) result.AbsentDaysCount++;
+                    }
+                    else
+                    {
+                        double dayReg = 0;
+                        double dayOver = 0;
+
+                        // تفکیک دقایق کارکرد عادی و اضافه کاری برای تمامی ورود و خروج‌های روز
+                        foreach (var rec in dayLogs)
+                        {
+                            DateTime cIn = rec.ClockInTime!.Value;
+                            DateTime cOut = rec.ClockOutTime ?? DateTime.Now;
+                            double duration = (cOut - cIn).TotalMinutes;
+                            if (duration <= 0) continue;
+
+                            if (isHoliday)
+                            {
+                                if (isOvertimeEnabled) dayOver += duration;
+                                continue;
+                            }
+
+                            DateTime shiftStart = currentDayDate.Add(regStart);
+                            DateTime shiftEnd = currentDayDate.Add(regEnd);
+
+                            if (isOvertimeEnabled && cIn < shiftStart)
+                            {
+                                DateTime earlyEnd = cOut < shiftStart ? cOut : shiftStart;
+                                dayOver += (earlyEnd - cIn).TotalMinutes;
+                            }
+
+                            DateTime effIn = cIn < shiftStart ? shiftStart : cIn;
+                            DateTime effOut = cOut > shiftEnd ? shiftEnd : cOut;
+                            if (effIn < effOut)
+                            {
+                                dayReg += (effOut - effIn).TotalMinutes;
+                            }
+
+                            if (isOvertimeEnabled && cOut > shiftEnd)
+                            {
+                                DateTime lateOverStart = cIn > shiftEnd ? cIn : shiftEnd;
+                                dayOver += (cOut - lateOverStart).TotalMinutes;
+                            }
+                        }
+
+                        dayItem.RegularMinutes = (int)Math.Round(dayReg);
+                        dayItem.OvertimeMinutes = isOvertimeEnabled ? (int)Math.Round(dayOver) : 0;
+
+                        // اگر روز غیرتعطیل باشد و کارمند هیچ حضوری در بازه موظفی نداشته باشد (فقط حضور اضافه کاری داشته باشد)
+                        if (!isHoliday && dayItem.RegularMinutes == 0)
+                        {
+                            dayItem.Status = DailySheetStatus.Absent;
+                            result.AbsentDaysCount++;
+                            if (dayItem.OvertimeMinutes > 0) result.WorkedDaysCount++;
+                        }
+                        else
+                        {
+                            // محاسبه دیرکرد ورود فقط زمانی که کارمند در بازه موظفی حضور داشته باشد
+                            if (!isHoliday)
+                            {
+                                DateTime shiftStart = currentDayDate.Add(regStart);
+                                DateTime shiftEnd = currentDayDate.Add(regEnd);
+                                var firstRegularLog = dayLogs.FirstOrDefault(l => (l.ClockOutTime ?? DateTime.Now) > shiftStart && l.ClockInTime!.Value < shiftEnd);
+
+                                if (firstRegularLog != null && firstRegularLog.ClockInTime!.Value > shiftStart)
+                                {
+                                    int lateMins = (int)Math.Floor((firstRegularLog.ClockInTime!.Value - shiftStart).TotalMinutes);
+                                    dayItem.LateArrivalMinutes = lateMins;
+
+                                    if (lateMins > lateGraceMinutes)
+                                    {
+                                        dayItem.LatePenaltyDeductedMinutes = lateMins;
+                                    }
+                                }
+                            }
+
+                            if (dayItem.RegularMinutes > 0 || dayItem.OvertimeMinutes > 0)
+                                result.WorkedDaysCount++;
+
+                            if (isHoliday)
+                                dayItem.Status = DailySheetStatus.Holiday;
+                            else if (dayItem.RegularMinutes >= maxExpectedRegularMinutes && dayItem.LatePenaltyDeductedMinutes == 0)
+                                dayItem.Status = DailySheetStatus.Complete;
+                            else
+                                dayItem.Status = DailySheetStatus.Incomplete;
+                        }
+                    }
+                }
+                // جمع زدن دقایق روز جاری در متغیرهای تجمیعی ماه
+                sumRegularMinutes += dayItem.RegularMinutes;
+                sumOvertimeMinutes += dayItem.OvertimeMinutes;
+                sumTotalDeductionMinutes += (dayItem.LatePenaltyDeductedMinutes + dayItem.UnpaidAbsenceDeductedMinutes);
+                result.Days.Add(dayItem);
+            }
+
+            // اعمال کسر مجموع جریمه دیرکرد و مرخصی بدون حقوق ماه: ابتدا از اضافه کاری و باقیمانده از ساعات موظفی کسر می‌شود
+            if (sumTotalDeductionMinutes > 0)
+            {
+                int deductedFromOvertime = Math.Min(sumOvertimeMinutes, sumTotalDeductionMinutes);
+                sumOvertimeMinutes -= deductedFromOvertime;
+
+                int remainingPenalty = sumTotalDeductionMinutes - deductedFromOvertime;
+                if (remainingPenalty > 0)
+                {
+                    sumRegularMinutes = Math.Max(0, sumRegularMinutes - remainingPenalty);
+                }
+            }
+
+            // محاسبه جمع کل (مجموع ساعات موظفی و اضافه کاری نهایی ماه) و قالب‌بندی خروجی‌ها
+            int combinedMins = sumRegularMinutes + sumOvertimeMinutes;
+            result.TotalRegularHours = $"{sumRegularMinutes / 60:00}:{sumRegularMinutes % 60:00}";
+            result.TotalOvertimeHours = $"{sumOvertimeMinutes / 60:00}:{sumOvertimeMinutes % 60:00}";
+            result.TotalCombinedHours = $"{combinedMins / 60:00}:{combinedMins % 60:00}";
+            result.TotalLatePenaltyHours = $"{sumTotalDeductionMinutes / 60:00}:{sumTotalDeductionMinutes % 60:00}";
+
+            return result;
+        }
+
+        // ذخیره یا به‌روزرسانی دستی کارکرد نهایی و نوع وضعیت/مرخصی یک روز خاص در سرور (جهت چاپ و خروجی اکسل)
+        public async Task<bool> SaveManualDailyOverrideAsync(
+            int employeeId,
+            DateTime workDate,
+            int finalRegularMinutes,
+            int finalOvertimeMinutes,
+            string dayStatusType,
+            string? adminNote,
+            int? adminId)
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            var targetDate = workDate.Date;
+            var existing = await db.DailyWorkSummaries
+                .FirstOrDefaultAsync(d => d.EmployeeId == employeeId && d.WorkDate == targetDate);
+
+            if (existing == null)
+            {
+                existing = new DailyWorkSummary
+                {
+                    EmployeeId = employeeId,
+                    WorkDate = targetDate
+                };
+                db.DailyWorkSummaries.Add(existing);
+            }
+
+            existing.FinalRegularMinutes = Math.Max(0, finalRegularMinutes);
+            existing.FinalOvertimeMinutes = Math.Max(0, finalOvertimeMinutes);
+            existing.DayStatusType = string.IsNullOrWhiteSpace(dayStatusType) ? "Normal" : dayStatusType;
+            existing.IsManuallyOverridden = true;
+            existing.AdminNote = adminNote;
+            existing.ModifiedByAdminId = adminId;
+            existing.UpdatedAt = DateTime.Now;
+
+            await db.SaveChangesAsync();
+            return true;
+        }
+
+
+        // بازنشانی یک روز به حالت محاسبه خودکار سیستم و حذف اصلاح دستی ادمین
+        public async Task<bool> ResetManualDailyOverrideAsync(int employeeId, DateTime workDate)
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            var targetDate = workDate.Date;
+            var existing = await db.DailyWorkSummaries
+                .FirstOrDefaultAsync(d => d.EmployeeId == employeeId && d.WorkDate == targetDate);
+
+            if (existing != null)
+            {
+                db.DailyWorkSummaries.Remove(existing);
+                await db.SaveChangesAsync();
+            }
+            return true;
+        }
+
+        // ادغام چندین ورود و خروج یک روز به یک تردد واحد (از اولین ورود تا آخرین خروج)
+        public async Task<bool> MergeDayAttendancesIntoSingleAsync(
+            int employeeId,
+            DateTime workDate,
+            int? adminId)
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            var targetDate = workDate.Date;
+            var dayLogs = await db.Attendances
+                .Where(a => a.EmployeeId == employeeId && a.ClockInTime.HasValue && a.ClockInTime.Value.Date == targetDate)
+                .OrderBy(a => a.ClockInTime)
+                .ToListAsync();
+
+            if (dayLogs.Count <= 1) return false;
+
+            DateTime earliestIn = dayLogs.First().ClockInTime!.Value;
+            DateTime? latestOut = dayLogs
+                .Where(l => l.ClockOutTime.HasValue)
+                .OrderByDescending(l => l.ClockOutTime)
+                .Select(l => l.ClockOutTime)
+                .FirstOrDefault();
+
+            var primaryLog = dayLogs.First();
+            primaryLog.ClockInTime = earliestIn;
+            primaryLog.ClockOutTime = latestOut;
+            primaryLog.LastModifiedByAdminId = adminId;
+            db.Attendances.Update(primaryLog);
+
+            var extraLogs = dayLogs.Skip(1).ToList();
+            db.Attendances.RemoveRange(extraLogs);
+
+            await db.SaveChangesAsync();
+            return true;
+        }
+
+        // واکشی تاریخ اولین تردد ثبت‌شده کارمند جهت کنترل اعتبار تاریخ شروع به کار
+        public async Task<DateTime?> GetEarliestAttendanceDateAsync(int employeeId)
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            return await db.Attendances
+                .Where(a => a.EmployeeId == employeeId && a.ClockInTime.HasValue)
+                .OrderBy(a => a.ClockInTime)
+                .Select(a => (DateTime?)a.ClockInTime!.Value.Date)
+                .FirstOrDefaultAsync();
+        }
+        // واکشی تاریخ آخرین تردد ثبت‌شده کارمند (نزدیک‌ترین حضور به امروز) جهت باز کردن پیش‌فرض ماهنامه روی آن ماه
+        public async Task<DateTime?> GetLatestAttendanceDateAsync(int employeeId)
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            return await db.Attendances
+                .Where(a => a.EmployeeId == employeeId && a.ClockInTime.HasValue)
+                .OrderByDescending(a => a.ClockInTime)
+                .Select(a => (DateTime?)a.ClockInTime!.Value.Date)
+                .FirstOrDefaultAsync();
+        }
 
     }
 }

@@ -85,49 +85,21 @@
                     </div>
 
 
-                    @* جدول جزئیات ثبت‌نام و وضعیت نشست ثبت‌شده در جدول Admins *@
-                    <div class="table-responsive mb-3">
-                        <table class="table table-bordered table-sm m-0" style="font-size: 11.5px;">
-                            <tbody>
-                                @* ردیف روز هفته، تاریخ و ساعت ثبت‌نام مدیر در سیستم (با محافظت برای حساب‌های قدیمی با تاریخ پیش‌فرض) *@
-                                <tr>
-                                    <th class="bg-light text-muted" style="width: 42%;">@CalendarManager.Translate("PCal_Profile_RegisteredAtLabel")</th>
-                                    <td class="fw-bold text-dark">
-                                        @if (LoadedAdmin.CreatedAt.Year > 1000)
-                                        {
-                                            <span>@CalendarManager.GetDynamicDayName(LoadedAdmin.CreatedAt) - @CalendarManager.GetDynamicFormattedDate(LoadedAdmin.CreatedAt)</span>
-                                            <span class="text-muted font-monospace ms-1">(@LoadedAdmin.CreatedAt.ToString("HH:mm"))</span>
-                                        }
-                                        else
-                                        {
-                                            <span>-</span>
-                                        }
-                                    </td>
-                                </tr>
+                    @* ردیف روز هفته و تاریخ ثبت‌نام / شروع به کار  *@
+                    <tr>
+                        <th class="bg-light text-muted">@CalendarManager.Translate("PCal_Profile_RegisteredAtLabel")</th>
+                        <td class="fw-bold text-dark">
+                            @if (LoadedEmployee.HireDate.Year > 1000)
+                            {
+                                <span>@CalendarManager.GetDynamicDayName(LoadedEmployee.HireDate) - @CalendarManager.GetDynamicFormattedDate(LoadedEmployee.HireDate)</span>
+                            }
+                            else
+                            {
+                                <span>-</span>
+                            }
+                        </td>
+                    </tr>
 
-                                @* ردیف نام کاربری سوپر ادمین ثبت‌کننده یا هسته اولیه سیستم *@
-                                <tr>
-                                    <th class="bg-light text-muted">@CalendarManager.Translate("PCal_Profile_RegisteredByLabel")</th>
-                                    <td class="fw-bold text-primary">👤 @RegisteredByAdminName</td>
-                                </tr>
-
-                                @* ردیف وضعیت توکن و نشست عملیاتی زنده مدیر *@
-                                <tr>
-                                    <th class="bg-light text-muted">@CalendarManager.Translate("ThSessionStatus")</th>
-                                    <td>
-                                        @if (LoadedAdmin.IsTokenStopped || string.IsNullOrEmpty(LoadedAdmin.CurrentToken))
-                                        {
-                                            <span class="badge bg-secondary">@CalendarManager.Translate("TokenRevoked")</span>
-                                        }
-                                        else
-                                        {
-                                            <span class="badge bg-success">@CalendarManager.Translate("SessionOnline")</span>
-                                        }
-                                    </td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
 
 
                     @* نمایش لیست کامل سطوح دسترسی و مجوزهای مدیر *@

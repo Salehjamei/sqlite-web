@@ -5,7 +5,7 @@
         public int Id { get; set; }
         //نام اجباری نباید تکراری باشد
         public string FullName { get; set; }
-        // کد ملی 10 رقمی اجباری ، نباید تکراری باشد
+        // کد ملی ، نباید تکراری باشد
         public string PersonnelCode { get; set; }
         
         // اختیاری فیلدهای جدید برای شماره تماس و عکس پرسنلی

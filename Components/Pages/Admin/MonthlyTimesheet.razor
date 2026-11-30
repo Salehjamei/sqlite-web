@@ -1,0 +1,350 @@
+﻿@page "/admin/monthly-report"
+@page "/admin/monthly-report/{InitialEmployeeId:int}"
+@rendermode InteractiveServer
+@namespace sqlite_web.Components.Pages
+@using sqlite_web.Components.Modules
+@using sqlite_web.Services
+@inherits sqlite_web.Components.AppBaseComponent
+
+<div class="container mt-2 modal-animation-fade"
+     dir="@(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "rtl" : "ltr")"
+     style="text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left"); font-family: Tahoma; max-width: 100%; padding-left: 15px; padding-right: 15px;">
+
+    @if (AdminState.IsChecked && !AdminState.IsAuthorized)
+    {
+        <div class="text-center mt-5">
+            <div class="spinner-border text-dark" role="status"></div>
+            <p class="mt-3 fw-bold">@CalendarManager.Translate("PCal_AdminPanel_SessionExpired")</p>
+        </div>
+    }
+    else if (AdminState.IsChecked && AdminState.IsAuthorized)
+    {
+        bool isRtl = CurrentLanguage == "fa" || CurrentLanguage == "ar";
+
+        @* ردیف عنوان صفحه و دکمه‌های خروجی اکسل و چاپ *@
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h5 class="m-0 fw-bold text-dark" style="font-size: 14.5px;">
+                📊 @CalendarManager.Translate("PCal_Monthly_PageTitle")
+            </h5>
+
+            <div class="d-flex gap-2 no-print">
+                <button type="button" class="btn btn-sm btn-success fw-bold px-3" style="font-size: 11px;" @onclick="ExportToExcelCsvAsync">
+                    📥 @CalendarManager.Translate("PCal_Monthly_ExportExcelBtn")
+                </button>
+                <button type="button" class="btn btn-sm btn-dark text-warning fw-bold px-3" style="font-size: 11px;" @onclick="PrintTimesheetAsync">
+                    🖨️ @CalendarManager.Translate("PCal_Monthly_PrintBtn")
+                </button>
+            </div>
+        </div>
+
+        @* کادر انتخاب کارمند، سال و ماه (با حفظ آخرین ماه کاری ادمین و محدود به بازه شروع به کار پرسنل) *@
+        <div class="bg-light border rounded p-2 mb-3 no-print">
+            <div class="row g-2 align-items-center">
+                @* سلکتور انتخاب پرسنل (با حفظ سال و ماه فعلی که ادمین در حال بررسی است) *@
+                <div class="col-md-6 col-12">
+                    <div class="input-group input-group-sm">
+                        <label class="input-group-text bg-dark text-white fw-bold" style="font-size: 11px;">
+                            @CalendarManager.Translate("PCal_Monthly_SelectEmployee")
+                        </label>
+                        <select class="form-select fw-bold" style="font-size: 11.5px;"
+                                value="@SelectedEmployeeId"
+                                @onchange="async (e) => { SelectedEmployeeId = int.TryParse(e.Value?.ToString(), out int id) ? id : 0; ExpandedLogsDate = null; ClampSelectedPeriodToEmployeeHireDate(); await LoadMonthlySheetAsync(); }">
+                            @foreach (var emp in Employees)
+                            {
+                                <option value="@emp.Id">@emp.FullName (@emp.PersonnelCode)</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                @* سلکتور انتخاب سال همراه با ذخیره در حافظه مرورگر برای ادامه فعالیت ادمین *@
+                <div class="col-md-3 col-6">
+                    <select class="form-select form-select-sm text-center fw-bold" style="font-size: 11.5px;"
+                            value="@SelectedYear"
+                            @onchange="async (e) => { SelectedYear = e.Value?.ToString() ?? SelectedYear; ExpandedLogsDate = null; ClampSelectedPeriodToEmployeeHireDate(); await SaveSelectedPeriodToStorageAsync(); await LoadMonthlySheetAsync(); }">
+                        @foreach (var y in GetAllowedYearsForSelectedEmployee())
+                        {
+                            <option value="@y">@y</option>
+                        }
+                    </select>
+                </div>
+
+                @* سلکتور انتخاب ماه همراه با ذخیره در حافظه مرورگر برای ادامه فعالیت ادمین *@
+                <div class="col-md-3 col-6">
+                    <select class="form-select form-select-sm text-center fw-bold" style="font-size: 11.5px;"
+                            value="@SelectedMonth"
+                            @onchange="async (e) => { SelectedMonth = e.Value?.ToString() ?? SelectedMonth; ExpandedLogsDate = null; await SaveSelectedPeriodToStorageAsync(); await LoadMonthlySheetAsync(); }">
+                        @foreach (var m in GetAllowedMonthsForSelectedEmployee())
+                        {
+                            <option value="@m.Key">@m.Value</option>
+                        }
+                    </select>
+                </div>
+            </div>
+        </div>
+
+
+
+        @* نمایش ۵ کارت خلاصه کارکرد ماهانه در بالای جدول *@
+        @if (CurrentSheet != null)
+        {
+            <div class="row g-2 mb-3">
+                <div class="col-md col-6">
+                    <div class="p-2 border rounded bg-white text-center shadow-sm" style="border-left: 4px solid #0d6efd !important;">
+                        <div class="text-muted fw-bold" style="font-size: 10px;">@CalendarManager.Translate("PCal_AdminPanel_RegularLabel")</div>
+                        <div class="badge bg-primary font-monospace mt-1" style="font-size: 12px;">@CurrentSheet.TotalRegularHours</div>
+                    </div>
+                </div>
+                <div class="col-md col-6">
+                    <div class="p-2 border rounded bg-white text-center shadow-sm" style="border-left: 4px solid #198754 !important;">
+                        <div class="text-muted fw-bold" style="font-size: 10px;">@CalendarManager.Translate("PCal_AdminPanel_FullDaysLabel"):</div>
+                        <div class="badge bg-success font-monospace mt-1" style="font-size: 12px;">@CurrentSheet.WorkedDaysCount / @CurrentSheet.ExpectedWorkingDaysCount</div>
+                    </div>
+                </div>
+                <div class="col-md col-6">
+                    <div class="p-2 border rounded bg-white text-center shadow-sm" style="border-left: 4px solid #ffc107 !important;">
+                        <div class="text-muted fw-bold" style="font-size: 10px;">@CalendarManager.Translate("PCal_AdminPanel_OvertimeLabel")</div>
+                        <div class="badge bg-warning text-dark font-monospace mt-1" style="font-size: 12px;">@CurrentSheet.TotalOvertimeHours</div>
+                    </div>
+                </div>
+                <div class="col-md col-6">
+                    <div class="p-2 border rounded bg-white text-center shadow-sm" style="border-left: 4px solid #dc3545 !important;">
+                        <div class="text-muted fw-bold" style="font-size: 10px;">@CalendarManager.Translate("PCal_Monthly_LatePenaltyLabel")</div>
+                        <div class="badge bg-danger font-monospace mt-1" style="font-size: 12px;">@CurrentSheet.TotalLatePenaltyHours</div>
+                    </div>
+                </div>
+                <div class="col-md col-12">
+                    <div class="p-2 border rounded bg-white text-center shadow-sm" style="border-left: 4px solid #212529 !important;">
+                        <div class="text-muted fw-bold" style="font-size: 10px;">@CalendarManager.Translate("PCal_AdminPanel_TotalCombinedLabel"):</div>
+                        <div class="badge bg-dark text-warning font-monospace mt-1" style="font-size: 12px;">@CurrentSheet.TotalCombinedHours</div>
+                    </div>
+                </div>
+            </div>
+            @* جدول جامع روزهای ماه از روز اول تا آخرین روز ماه با رنگ‌بندی وضعیت‌ها *@
+            <div class="table-responsive">
+                <table class="table table-bordered text-center align-middle table-sm m-0 bg-white">
+                    <thead class="table-dark text-white">
+                        <tr style="font-size: 11px;">
+                            <th>@CalendarManager.Translate("PCal_AdminPanel_ThDate")</th>
+                            <th>@CalendarManager.Translate("PCal_Monthly_LogsCountLabel")</th>
+                            <th>@CalendarManager.Translate("PCal_Monthly_LatePenaltyLabel")</th>
+                            <th>@CalendarManager.Translate("PCal_AdminPanel_RegularLabel")</th>
+                            <th>@CalendarManager.Translate("PCal_AdminPanel_OvertimeLabel")</th>
+                            <th>@CalendarManager.Translate("PCal_AdminPanel_TotalCombinedLabel")</th>
+                            <th class="no-print" style="width: 110px;">@CalendarManager.Translate("ThActions")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var d in CurrentSheet.Days)
+                        {
+                            bool hasDayOvertime = d.OvertimeMinutes > 0;
+
+                            string rowCss = d.Status switch
+                            {
+                                PersonnelService.DailySheetStatus.Complete => hasDayOvertime ? "row-complete-with-overtime" : "row-complete",
+                                PersonnelService.DailySheetStatus.Incomplete => hasDayOvertime ? "row-incomplete-with-overtime" : "row-incomplete",
+                                PersonnelService.DailySheetStatus.Absent => hasDayOvertime ? "row-absent-with-overtime" : "row-absent",
+                                PersonnelService.DailySheetStatus.Holiday => "row-holiday",
+                                PersonnelService.DailySheetStatus.ManualOverride => "row-manual",
+                                PersonnelService.DailySheetStatus.PaidLeave => "row-paid-leave",
+                                PersonnelService.DailySheetStatus.SickLeave => "row-sick-leave",
+                                PersonnelService.DailySheetStatus.UnpaidLeave => "row-unpaid-leave",
+                                _ => ""
+                            };
+
+                            string statusBadgeText = d.Status switch
+                            {
+                                PersonnelService.DailySheetStatus.Complete => CalendarManager.Translate("PCal_Monthly_StatusComplete"),
+                                PersonnelService.DailySheetStatus.Incomplete => CalendarManager.Translate("PCal_Monthly_StatusIncomplete"),
+                                PersonnelService.DailySheetStatus.Absent => CalendarManager.Translate("PCal_Monthly_StatusAbsent"),
+                                PersonnelService.DailySheetStatus.Holiday => CalendarManager.Translate("PCal_Monthly_StatusHoliday"),
+                                PersonnelService.DailySheetStatus.ManualOverride => CalendarManager.Translate("PCal_MainHome_SourceManual"),
+                                PersonnelService.DailySheetStatus.PaidLeave => CalendarManager.Translate("PCal_Monthly_PaidLeave"),
+                                PersonnelService.DailySheetStatus.SickLeave => CalendarManager.Translate("PCal_Monthly_SickLeave"),
+                                PersonnelService.DailySheetStatus.UnpaidLeave => CalendarManager.Translate("PCal_Monthly_UnpaidLeave"),
+                                _ => ""
+                            };
+
+                            <tr class="@rowCss" style="font-size: 11px; cursor: @(d.DayAttendances.Any() ? "pointer" : "default");"
+                                @onclick="() => { if (d.DayAttendances.Any()) ToggleDayLogs(d.Date); }">
+
+                                @* تاریخ، نام روز هفته، نشان وضعیت اصلی و نشان دوم اضافه کاری در صورت وجود *@
+                                <td class="fw-bold" style="text-align: @(isRtl ? "right" : "left"); padding: 6px 8px;">
+                                    <div>@d.DayName - @d.FormattedDate</div>
+                                    <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                                        <span class="badge bg-dark bg-opacity-75 text-white" style="font-size: 9px;">@statusBadgeText</span>
+
+                                        @if (hasDayOvertime && d.Status != PersonnelService.DailySheetStatus.Holiday)
+                                        {
+                                            <span class="badge bg-warning text-dark border border-dark border-opacity-25 fw-bold" style="font-size: 9px;">
+                                                @CalendarManager.Translate("PCal_Monthly_HasOvertimeBadge") (@d.OvertimeFormatted)
+                                            </span>
+                                        }
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(d.AdminNote))
+                                    {
+                                        <div class="text-muted small mt-0.5" style="font-size: 9.5px;">(@d.AdminNote)</div>
+                                    }
+                                </td>
+
+
+                                <td class="fw-bold font-monospace">
+                                    @if (d.DayAttendances.Any())
+                                    {
+                                        <span class="badge bg-secondary">@d.DayAttendances.Count ▾</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">0</span>
+                                    }
+                                </td>
+
+                                <td class="fw-bold text-danger font-monospace">@d.LatePenaltyFormatted</td>
+                                <td class="fw-bold text-primary font-monospace">@d.RegularFormatted</td>
+                                <td class="fw-bold text-dark font-monospace">@d.OvertimeFormatted</td>
+                                <td class="fw-bold text-success font-monospace">@d.TotalFormatted</td>
+
+                                <td class="no-print" @onclick:stopPropagation>
+                                    <div class="d-flex justify-content-center gap-1">
+                                        <button type="button" disabled="@(!canEditPerm)"
+                                                class="btn btn-xs btn-outline-primary fw-bold px-2 py-0"
+                                                style="font-size: 10px;"
+                                                @onclick="() => OpenManualOverrideModal(d)">
+                                            ✎
+                                        </button>
+                                        @if (d.IsManuallyOverridden)
+                                        {
+                                            <button type="button" disabled="@(!canEditPerm)"
+                                                    class="btn btn-xs btn-outline-danger fw-bold px-2 py-0"
+                                                    style="font-size: 10px;"
+                                                    @onclick="() => ResetManualOverrideAsync(d.Date)">
+                                                ↺
+                                            </button>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+
+                            @* ردیف بازشونده برای مشاهده، ویرایش سریع یا ادغام ترددهای متعدد همان روز *@
+                            @if (ExpandedLogsDate.HasValue && ExpandedLogsDate.Value.Date == d.Date.Date && d.DayAttendances.Any())
+                            {
+                                <tr>
+                                    <td colspan="7" class="p-2 bg-light">
+                                        <div class="sub-logs-box">
+                                            @if (canEditPerm && d.DayAttendances.Count > 1)
+                                            {
+                                                <div class="mb-2 text-center">
+                                                    <button type="button" class="btn btn-xs btn-warning text-dark fw-bold px-3 py-1"
+                                                            style="font-size: 10.5px;"
+                                                            @onclick="() => MergeDayLogsAsync(d.Date)">
+                                                        🔗 @CalendarManager.Translate("PCal_Monthly_MergeLogsBtn")
+                                                    </button>
+                                                </div>
+                                            }
+
+                                            @foreach (var log in d.DayAttendances)
+                                            {
+                                                <div class="d-flex flex-wrap justify-content-center align-items-center gap-2 py-1 border-bottom small font-monospace" style="font-size: 11px;">
+                                                    @if (EditingSubLogId == log.Id)
+                                                    {
+                                                        <input type="text" class="form-control form-control-sm text-center p-0" style="width: 65px; height: 24px;" @bind="EditSubLogIn" />
+                                                        <span>-</span>
+                                                        <input type="text" class="form-control form-control-sm text-center p-0" style="width: 65px; height: 24px;" @bind="EditSubLogOut" />
+                                                        <button type="button" class="btn btn-xs btn-success px-2 py-0" @onclick="() => SaveEditSubLogAsync(log)">✓</button>
+                                                        <button type="button" class="btn btn-xs btn-secondary px-2 py-0" @onclick="() => EditingSubLogId = null">✕</button>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span>@CalendarManager.Translate("PCal_AdminPanel_LabelClockIn") <strong>@log.ClockInTime?.ToString("HH:mm")</strong></span>
+                                                        <span>@CalendarManager.Translate("PCal_AdminPanel_LabelClockOut") <strong>@(log.ClockOutTime.HasValue ? log.ClockOutTime.Value.ToString("HH:mm") : "...")</strong></span>
+                                                        <span class="badge bg-info text-dark">@log.EntrySource</span>
+                                                        @if (canEditPerm && log.ClockOutTime.HasValue)
+                                                        {
+                                                            <button type="button" class="btn btn-xs btn-outline-warning text-dark px-1 py-0" style="font-size: 10px;" @onclick="() => StartEditSubLog(log)">✎</button>
+                                                        }
+                                                    }
+                                                </div>
+                                            }
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+
+                    </tbody>
+                </table>
+            </div>
+        }
+        @* مودال ثبت یا اصلاح دستی ساعت نهایی و تعیین نوع غیبت/مرخصی (با حقوق، استعلاجی پزشکی، بدون حقوق) *@
+        @if (ShowOverrideModal && TargetOverrideDay != null)
+        {
+            <div style="position: fixed !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important; width: 100% !important; height: 100vh !important; background-color: rgba(0, 0, 0, 0.65) !important; z-index: 2050 !important; display: flex !important; justify-content: center !important; align-items: center !important; padding: 15px !important;"
+                 @onmousedown="() => ShowOverrideModal = false">
+                <div class="modal-animation-fade"
+                     style="background: #ffffff !important; border-radius: 10px !important; width: 100% !important; max-width: 390px !important; box-shadow: 0 12px 35px rgba(0, 0, 0, 0.35) !important; overflow: hidden;"
+                     @onclick:stopPropagation @onmousedown:stopPropagation>
+
+                    @* هدر مودال اصلاح روز *@
+                    <div class="bg-dark text-white d-flex justify-content-between align-items-center p-3">
+                        <h6 class="m-0 fw-bold" style="font-size: 13px;">
+                            ✎ @CalendarManager.Translate("PCal_Monthly_ManualOverrideTitle")
+                        </h6>
+                        <button type="button" class="btn-close btn-close-white" @onclick="() => ShowOverrideModal = false"></button>
+                    </div>
+
+                    <div class="p-3">
+                        @* نمایش روز هفته و تاریخ انتخاب‌شده *@
+                        <div class="alert alert-secondary text-center py-1 fw-bold small mb-3" style="font-size: 11px;">
+                            @TargetOverrideDay.DayName - @TargetOverrideDay.FormattedDate
+                        </div>
+
+                        @* سلکتور انتخاب نوع عملیات: ثبت ساعت دستی، مرخصی با حقوق، استعلاجی پزشکی یا بدون حقوق (کسر موظفی روز) *@
+                        <div class="mb-2">
+                            <label class="form-label text-muted small mb-1">@CalendarManager.Translate("ThStatus"):</label>
+                            <select class="form-select form-select-sm fw-bold" @bind="SelectedDayStatusType" style="font-size: 11px;">
+                                <option value="Normal">✎ @CalendarManager.Translate("PCal_Monthly_ManualOverrideTitle")</option>
+                                <option value="PaidLeave">🟢 @CalendarManager.Translate("PCal_Monthly_PaidLeave")</option>
+                                <option value="SickLeave">🟣 @CalendarManager.Translate("PCal_Monthly_SickLeave")</option>
+                                <option value="UnpaidLeave">🔴 @CalendarManager.Translate("PCal_Monthly_UnpaidLeave")</option>
+                            </select>
+                        </div>
+
+                        @* نمایش کادرهای ورود دستی ساعت موظفی و اضافه کاری تنها در صورت انتخاب حالت ثبت دستی عادی *@
+                        @if (SelectedDayStatusType == "Normal")
+                        {
+                            <div class="row g-2 mb-2">
+                                <div class="col-6">
+                                    <label class="form-label text-muted small mb-1">@CalendarManager.Translate("PCal_AdminPanel_RegularLabel")</label>
+                                    <input type="text" class="form-control form-control-sm text-center font-monospace fw-bold"
+                                           @bind="ManualRegInput" placeholder="08:00" />
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label text-muted small mb-1">@CalendarManager.Translate("PCal_AdminPanel_OvertimeLabel")</label>
+                                    <input type="text" class="form-control form-control-sm text-center font-monospace fw-bold"
+                                           @bind="ManualOverInput" placeholder="02:00" />
+                                </div>
+                            </div>
+                        }
+
+                        @* کادر یادداشت یا توضیح ادمین برای این روز *@
+                        <div class="mb-3">
+                            <label class="form-label text-muted small mb-1">Note:</label>
+                            <input type="text" class="form-control form-control-sm" @bind="ManualNoteInput" />
+                        </div>
+
+                        @* دکمه‌های ذخیره در سرور یا انصراف *@
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-sm btn-dark text-warning fw-bold flex-grow-1" @onclick="SaveManualOverrideAsync">
+                                @CalendarManager.Translate("SaveBtn")
+                            </button>
+                            <button type="button" class="btn btn-sm btn-secondary" @onclick="() => ShowOverrideModal = false">
+                                @CalendarManager.Translate("CancelBtn")
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+
+    }
+</div>

@@ -21,5 +21,7 @@ namespace sqlite_web
         public DbSet<AdminNotificationLog> AdminNotificationLogs { get; set; }
         public DbSet<PersonnelCategory> PersonelCategorys { get; set; }
         public DbSet<AllowedLocation> AllowedLocations { get; set; }
+        public DbSet<DailyWorkSummary> DailyWorkSummaries { get; set; }
+
     }
 }

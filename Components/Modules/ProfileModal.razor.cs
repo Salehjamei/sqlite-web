@@ -52,6 +52,46 @@ namespace sqlite_web.Components.Modules
 
         // نگهداری نام کاربری ادمینی که این پرونده را در سیستم ثبت کرده است
         protected string RegisteredByAdminName { get; set; } = string.Empty;
+        // متغیرهای کنترل ویرایش سریع تاریخ شروع به کار پرسنل در مودال پروفایل
+        protected bool IsEditingHireDate { get; set; } = false;
+        protected string EditHireYear { get; set; } = string.Empty;
+        protected string EditHireMonth { get; set; } = string.Empty;
+        protected string EditHireDay { get; set; } = string.Empty;
+        protected string HireDateEditError { get; set; } = string.Empty;
+
+        // باز کردن حالت ویرایش سریع تاریخ شروع به کار برای کارمند در پروفایل
+        protected void StartEditProfileHireDate()
+        {
+            if (LoadedEmployee == null) return;
+            HireDateEditError = string.Empty;
+
+            DateTime baseDate = LoadedEmployee.HireDate.Year > 1900 ? LoadedEmployee.HireDate : DateTime.Today;
+            CalendarManager.SyncFormCalendarFields(baseDate, baseDate);
+            EditHireYear = CalendarManager.ManualInYear ?? string.Empty;
+            EditHireMonth = CalendarManager.ManualInMonth ?? string.Empty;
+            EditHireDay = CalendarManager.ManualInDay ?? string.Empty;
+            IsEditingHireDate = true;
+        }
+
+        // ذخیره تاریخ شروع به کار جدید در دیتابیس همراه با بررسی عدم مغایرت با اولین تردد کارمند
+        protected async Task SaveProfileHireDateAsync()
+        {
+            if (LoadedEmployee == null) return;
+            HireDateEditError = string.Empty;
+
+            DateTime selectedDate = CalendarManager.ParseFormFieldsToDateTime(EditHireYear, EditHireMonth, EditHireDay, "12:00").Date;
+            var result = await PersonnelSvc.UpdateEmployeeHireDateAsync(LoadedEmployee.Id, selectedDate, CalendarManager);
+
+            if (!result.Success)
+            {
+                HireDateEditError = string.Format(CalendarManager.Translate("PCal_Emp_HireDateAfterAttendanceErr"), result.ConflictDateFormatted ?? "-");
+                return;
+            }
+
+            LoadedEmployee.HireDate = selectedDate;
+            IsEditingHireDate = false;
+        }
+
 
         // نگهداری آخرین شناسه یا نام کاربری بارگذاری‌شده جهت جلوگیری از واکشی‌های تکراری
         private string _lastLoadedKey = string.Empty;

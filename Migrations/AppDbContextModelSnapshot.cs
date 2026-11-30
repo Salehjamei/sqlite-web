@@ -76,7 +76,7 @@ namespace sqlite_web.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("Admins", (string)null);
+                    b.ToTable("Admins");
                 });
 
             modelBuilder.Entity("sqlite_web.Components.Models.Admin.WorkSettings", b =>
@@ -116,7 +116,7 @@ namespace sqlite_web.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("WorkSettings", (string)null);
+                    b.ToTable("WorkSettings");
                 });
 
             modelBuilder.Entity("sqlite_web.Components.Models.AdminNotificationLog", b =>
@@ -192,7 +192,7 @@ namespace sqlite_web.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("AdminNotificationLogs", (string)null);
+                    b.ToTable("AdminNotificationLogs");
                 });
 
             modelBuilder.Entity("sqlite_web.Components.Models.AllowedLocation", b =>
@@ -235,7 +235,7 @@ namespace sqlite_web.Migrations
 
                     b.HasIndex("AllowedSubCategory2Id");
 
-                    b.ToTable("AllowedLocations", (string)null);
+                    b.ToTable("AllowedLocations");
                 });
 
             modelBuilder.Entity("sqlite_web.Components.Models.Attendance", b =>
@@ -279,7 +279,7 @@ namespace sqlite_web.Migrations
 
                     b.HasIndex("EmployeeId");
 
-                    b.ToTable("Attendances", (string)null);
+                    b.ToTable("Attendances");
                 });
 
             modelBuilder.Entity("sqlite_web.Components.Models.AttendanceEditLog", b =>
@@ -321,7 +321,48 @@ namespace sqlite_web.Migrations
 
                     b.HasIndex("AttendanceId");
 
-                    b.ToTable("AttendanceEditLogs", (string)null);
+                    b.ToTable("AttendanceEditLogs");
+                });
+
+            modelBuilder.Entity("sqlite_web.Components.Models.DailyWorkSummary", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AdminNote")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DayStatusType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("EmployeeId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("FinalOvertimeMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("FinalRegularMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsManuallyOverridden")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("ModifiedByAdminId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("WorkDate")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.ToTable("DailyWorkSummaries");
                 });
 
             modelBuilder.Entity("sqlite_web.Components.Models.Employee", b =>
@@ -372,7 +413,7 @@ namespace sqlite_web.Migrations
 
                     b.HasIndex("SubCategory2Id");
 
-                    b.ToTable("Employees", (string)null);
+                    b.ToTable("Employees");
                 });
 
             modelBuilder.Entity("sqlite_web.Components.Models.PersonnelCategory", b =>
@@ -396,7 +437,7 @@ namespace sqlite_web.Migrations
 
                     b.HasIndex("ParentId");
 
-                    b.ToTable("PersonelCategorys", (string)null);
+                    b.ToTable("PersonelCategorys");
                 });
 
             modelBuilder.Entity("sqlite_web.Components.Models.AllowedLocation", b =>
@@ -440,6 +481,17 @@ namespace sqlite_web.Migrations
                         .IsRequired();
 
                     b.Navigation("Attendance");
+                });
+
+            modelBuilder.Entity("sqlite_web.Components.Models.DailyWorkSummary", b =>
+                {
+                    b.HasOne("sqlite_web.Components.Models.Employee", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
                 });
 
             modelBuilder.Entity("sqlite_web.Components.Models.Employee", b =>
