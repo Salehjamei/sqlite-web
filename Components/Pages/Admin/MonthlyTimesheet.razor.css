@@ -79,3 +79,41 @@ tr.row-complete-with-overtime {
     tr.row-complete-with-overtime > td {
         background-color: transparent !important;
     }
+/* کانتینر اسکرول داخلی اختصاصی جدول ماهنامه با هدر ثابت */
+/* کانتینر اسکرول داخلی اختصاصی جدول ماهنامه با هدر ثابت و حذف اسکرول بیرونی صفحه */
+.monthly-table-scroll-container {
+    max-height: calc(100vh - 295px);
+    min-height: 260px;
+    overflow-y: auto;
+    overflow-x: auto;
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+}
+
+}
+
+    .monthly-table-scroll-container::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+    }
+
+    .monthly-table-scroll-container::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    .monthly-table-scroll-container::-webkit-scrollbar-thumb {
+        background: rgba(130, 140, 155, 0.55);
+        border-radius: 10px;
+    }
+
+        .monthly-table-scroll-container::-webkit-scrollbar-thumb:hover {
+            background: rgba(130, 140, 155, 0.85);
+        }
+
+@media print {
+    .monthly-table-scroll-container {
+        max-height: none !important;
+        overflow: visible !important;
+        border: none !important;
+    }
+}

@@ -208,15 +208,77 @@ namespace sqlite_web.Components.Pages
                 settings: AdminState.CurrentSettings
             );
         }
+        // نگهداری شناسه‌های ترددهای تیک‌خورده توسط ادمین در زیرمنوی روز
+        protected HashSet<int> SelectedMergeLogIds { get; set; } = new();
 
-        // باز یا بسته کردن لیست تمام ورود و خروج‌های یک روز با کلیک روی ردیف
+        // ساعت شروع و پایان پیشنهادی و قابل ویرایش دستی برای ادغام موارد تیک‌خورده
+        protected string MergePreviewInTime { get; set; } = "07:00";
+        protected string MergePreviewOutTime { get; set; } = "17:30";
+
+        // باز یا بسته کردن لیست تمام ورود و خروج‌های یک روز و پاکسازی تیک‌های قبلی
         protected void ToggleDayLogs(DateTime date)
         {
+            SelectedMergeLogIds.Clear();
+            EditingSubLogId = null;
+
             if (ExpandedLogsDate.HasValue && ExpandedLogsDate.Value.Date == date.Date)
                 ExpandedLogsDate = null;
             else
                 ExpandedLogsDate = date.Date;
         }
+
+        // تغییر وضعیت تیک یک تردد و محاسبه خودکار کمترین ورود و بیشترین خروج بین موارد تیک‌خورده
+        protected void ToggleMergeLogSelection(Attendance log, List<Attendance> allDayLogs, object? isCheckedObj)
+        {
+            if (!canEditPerm) return;
+            bool isChecked = isCheckedObj is bool b && b;
+
+            if (isChecked)
+                SelectedMergeLogIds.Add(log.Id);
+            else
+                SelectedMergeLogIds.Remove(log.Id);
+
+            // محاسبه خودکار شروع اولیه و پایان نهایی بین ترددهای تیک‌خورده به عنوان پیش‌نمایش
+            var checkedLogs = allDayLogs.Where(l => SelectedMergeLogIds.Contains(l.Id) && l.ClockInTime.HasValue).ToList();
+            if (checkedLogs.Count >= 2)
+            {
+                DateTime minIn = checkedLogs.Min(l => l.ClockInTime!.Value);
+                DateTime maxOut = checkedLogs
+                    .Where(l => l.ClockOutTime.HasValue)
+                    .Select(l => l.ClockOutTime!.Value)
+                    .DefaultIfEmpty(minIn)
+                    .Max();
+
+                MergePreviewInTime = minIn.ToString("HH:mm");
+                MergePreviewOutTime = maxOut.ToString("HH:mm");
+            }
+        }
+
+        // ثبت نهایی ادغام ترددهای تیک‌خورده با ساعت‌های تایید یا اصلاح‌شده توسط ادمین
+        protected async Task ConfirmSelectiveMergeAsync(DateTime workDate)
+        {
+            if (!canEditPerm || SelectedMergeLogIds.Count < 2) return;
+
+            if (DateTime.TryParse($"{workDate:yyyy-MM-dd} {MergePreviewInTime}", out DateTime finalIn) &&
+                DateTime.TryParse($"{workDate:yyyy-MM-dd} {MergePreviewOutTime}", out DateTime finalOut) &&
+                finalOut >= finalIn)
+            {
+                bool ok = await PersonnelSvc.MergeSelectedAttendancesAsync(
+                    selectedLogIds: SelectedMergeLogIds.ToList(),
+                    finalInTime: finalIn,
+                    finalOutTime: finalOut,
+                    adminId: AdminState.CurrentOnlineAdmin?.Id
+                );
+
+                if (ok)
+                {
+                    SelectedMergeLogIds.Clear();
+                    EditingSubLogId = null;
+                    await LoadMonthlySheetAsync();
+                }
+            }
+        }
+
         // تبدیل رشته ساعت HH:mm به مجموع دقایق
         private int ParseHoursTextToMinutes(string timeText)
         {
@@ -228,13 +290,14 @@ namespace sqlite_web.Components.Pages
                 return Math.Max(0, onlyHours * 60);
             return 0;
         }
-        // بازگرداندن یک روز اصلاح‌شده به حالت محاسبه خودکار سیستم
+        // بازگرداندن یک روز اصلاح‌شده به حالت محاسبه خودکار سیستم همراه با بررسی مجوز ادمین
         protected async Task ResetManualOverrideAsync(DateTime date)
         {
             if (!canEditPerm || SelectedEmployeeId <= 0) return;
-            await PersonnelSvc.ResetManualDailyOverrideAsync(SelectedEmployeeId, date);
+            await PersonnelSvc.ResetManualDailyOverrideAsync(SelectedEmployeeId, date, AdminState.CurrentOnlineAdmin?.Id);
             await LoadMonthlySheetAsync();
         }
+
 
         // اجرای فرمان چاپ مستقیم مرورگر برای ماهنامه
         protected async Task PrintTimesheetAsync()
@@ -367,20 +430,7 @@ namespace sqlite_web.Components.Pages
 
             ShowOverrideModal = false;
             await LoadMonthlySheetAsync();
-        }
-
-        // ادغام چندین ورود و خروج یک روز به یک تردد واحد (اولین ورود تا آخرین خروج)
-        protected async Task MergeDayLogsAsync(DateTime workDate)
-        {
-            if (!canEditPerm || SelectedEmployeeId <= 0) return;
-            bool merged = await PersonnelSvc.MergeDayAttendancesIntoSingleAsync(SelectedEmployeeId, workDate, AdminState.CurrentOnlineAdmin?.Id);
-            if (merged)
-            {
-                EditingSubLogId = null;
-                await LoadMonthlySheetAsync();
-            }
-        }
-
+        }     
         // شروع ویرایش سریع ساعت ورود و خروج یک تردد در زیرمنوی بازشونده روز
         protected void StartEditSubLog(Attendance log)
         {
@@ -404,7 +454,6 @@ namespace sqlite_web.Components.Pages
                     inTime: newIn,
                     outTime: newOut,
                     adminId: AdminState.CurrentOnlineAdmin?.Id,
-                    adminUsername: AdminState.adminUsername,
                     auditReason: CalendarManager.Translate("PCal_AdminPanel_AuditEditReason")
                 );
                 EditingSubLogId = null;

@@ -21,6 +21,9 @@ namespace sqlite_web.Components.Pages
         [Inject] public SystemErrorLoggerService ErrorLogger { get; set; } = default!;
         // تزریق سرویس متمرکز ذخیره‌سازی تصاویر پرسنلی
         [Inject] public ImageStorageService ImageStorage { get; set; } = default!;
+        // تزریق سرویس ناوبری جهت جابه‌جایی و هدایت مستقیم بین صفحات (مانند ورود سریع به ماهنامه پرسنل)
+        [Inject] public NavigationManager NavigationManager { get; set; } = default!;
+
         // متغیرهای سلکتور سه‌تایی تاریخ شروع به کار (سال، ماه و روز) در فرم ثبت و ویرایش کارمند
         protected string empHireYear { get; set; } = string.Empty;
         protected string empHireMonth { get; set; } = string.Empty;
@@ -260,19 +263,24 @@ namespace sqlite_web.Components.Pages
         // استخراج نام کاربری ادمین ثبت‌کننده یا آخرین ویرایش‌کننده رکورد تردد برای نمایش در کارنامه
         protected string GetAttendanceAdminInfo(Attendance att)
         {
+            // اولویت دادن به شناسه آخرین ادمین ویرایش‌کننده و در غیر این صورت استفاده از شناسه ادمین ثبت‌کننده اولیه
             int? targetAdminId = att.LastModifiedByAdminId ?? att.CreatedByAdminId;
             if (!targetAdminId.HasValue || targetAdminId.Value <= 0)
                 return string.Empty;
 
+            // جستجوی نام کاربری ادمین در لیست مدیران بارگذاری‌شده از سرور
             var admin = AdminState.AdminList?.FirstOrDefault(a => a.Id == targetAdminId.Value);
             if (admin != null && !string.IsNullOrWhiteSpace(admin.Username))
                 return admin.Username;
 
+            // بررسی تطابق شناسه با ادمین آنلاین فعلی در صورت به‌روز نبودن لیست مدیران
             if (AdminState.CurrentOnlineAdmin != null && AdminState.CurrentOnlineAdmin.Id == targetAdminId.Value)
                 return AdminState.CurrentOnlineAdmin.Username;
 
+            // نمایش شناسه عددی مدیر به عنوان مقدار پشتیبان در صورت حذف شدن حساب مدیر از دیتابیس
             return $"Admin #{targetAdminId.Value}";
         }
+
 
         protected override async Task OnAfterRenderAsync(bool firstRender)
         {
@@ -553,7 +561,7 @@ namespace sqlite_web.Components.Pages
                     mainCatId: newEmpMainCatId > 0 ? newEmpMainCatId : null,
                     sub1CatId: newEmpSub1CatId > 0 ? newEmpSub1CatId : null,
                     sub2CatId: newEmpSub2CatId > 0 ? newEmpSub2CatId : null,
-                    createdByAdminId: AdminState.CurrentOnlineAdmin?.Id,
+                    actorAdminId : AdminState.CurrentOnlineAdmin?.Id,
                     hireDate: selectedHireDate
                 );
 
@@ -913,7 +921,6 @@ namespace sqlite_web.Components.Pages
                     inTime: inTime,
                     outTime: outTime,
                     adminId: currentAdminId,
-                    adminUsername: currentAdminName,
                     auditReason: CalendarManager.Translate("PCal_AdminPanel_AuditEditReason")
                 );
 
@@ -1124,27 +1131,32 @@ namespace sqlite_web.Components.Pages
             showDeleteModal = true;
         }
         protected void CancelDeleteModal() => showDeleteModal = false;
-        // اجرای عملیات حذف تایید شده (پرونده پرسنل یا رکورد تردد) از طریق سرویس پرسنل و پاکسازی فایل تصویر
+        // اجرای عملیات حذف تایید شده (پرونده پرسنل یا رکورد تردد) همراه با راستی‌آزمایی مجوز حذف ادمین در سرویس و پاکسازی فایل تصویر
+        // اجرای عملیات حذف تایید شده (پرونده پرسنل یا رکورد تردد) همراه با راستی‌آزمایی مجوز حذف ادمین در سرویس و پاکسازی فایل تصویر
         protected async Task ExecuteConfirmedDelete()
         {
-            // بستن پنجره مودال تاییدیه حذف
+            // بستن پنجره مودال تاییدیه حذف پیش از شروع تراکنش دیتابیس
             showDeleteModal = false;
 
-            // بررسی معتبر بودن شناسه هدف
+            // بررسی معتبر بودن شناسه رکورد هدف برای حذف
             if (_targetIdToDelete <= 0) return;
+
+            // دریافت شناسه ادمین آنلاین جهت تایید سطح دسترسی DeleteEmployee در کلاس پایه سرویس
+            int? actorAdminId = AdminState.CurrentOnlineAdmin?.Id;
 
             try
             {
                 // حالت اول: حذف کامل پرونده یک کارمند، کلیه ترددهای او و فایل تصویر پروفایل
                 if (_deleteType == "Employee")
                 {
-                    var deletedEmployee = await PersonnelSvc.DeleteEmployeeWithAttendancesAsync(_targetIdToDelete);
+                    // فراخوانی سرویس پرسنل جهت حذف ایزوله کارمند همراه با کنترل مجوز DeleteEmployee در دیتابیس
+                    var deletedEmployee = await PersonnelSvc.DeleteEmployeeWithAttendancesAsync(_targetIdToDelete, actorAdminId);
                     if (deletedEmployee != null)
                     {
-                        // پاکسازی فایل تصویر کارمند از پوشه wwwroot سرور جهت جلوگیری از انباشت فایل‌ها
+                        // پاکسازی فایل تصویر کارمند از پوشه wwwroot سرور جهت جلوگیری از انباشت فایل‌های بلااستفاده
                         ImageStorage.DeleteImageFile(deletedEmployee.ImagePath);
 
-                        // قالب‌بندی نام کارمند با رنگ قرمز و فونت ضخیم جهت نمایش در اعلان بالای صفحه
+                        // قالب‌بندی نام کارمند با رنگ قرمز و فونت ضخیم جهت نمایش در بنر اعلان بالای صفحه
                         string coloredEmpName = $"<span style='color: #dc3545; font-weight: 900;'>«{deletedEmployee.FullName}»</span>";
 
                         // صدور اعلان شیشه‌ای چندزبانه و ثبت در تاریخچه سوپر ادمین با زیردسته EmployeeInfo
@@ -1161,10 +1173,11 @@ namespace sqlite_web.Components.Pages
                 // حالت دوم: حذف یک رکورد تردد خاص از کارنامه کارمند
                 else if (_deleteType == "Attendance")
                 {
-                    var deletedAtt = await PersonnelSvc.DeleteAttendanceRecordAsync(_targetIdToDelete);
+                    // فراخوانی سرویس پرسنل جهت حذف تردد همراه با کنترل مجوز DeleteEmployee در دیتابیس
+                    var deletedAtt = await PersonnelSvc.DeleteAttendanceRecordAsync(_targetIdToDelete, actorAdminId);
                     if (deletedAtt != null)
                     {
-                        // واکشی شیء کارمند مرتبط با این تردد
+                        // واکشی شیء کارمند مرتبط با این تردد جهت ثبت دقیق نام در تاریخچه اعلانات
                         var targetEmp = selectedEmployee ?? employees.FirstOrDefault(e => e.Id == deletedAtt.EmployeeId);
                         string empName = targetEmp?.FullName ?? string.Empty;
 
@@ -1191,18 +1204,22 @@ namespace sqlite_web.Components.Pages
             }
             catch (Exception ex)
             {
-                // نمایش پیغام خطا در صورت بروز مشکل در عملیات حذف
+                // ثبت و نمایش پیغام خطا در صورت بروز مشکل غیرمنتظره در فرآیند حذف
                 string subCat = _deleteType == "Employee" ? "EmployeeInfo" : "ReportCard";
                 TriggerToast("AdminPanel", subCat, "PCal_AdminPanel_DeleteError", new object[] { ex.Message }, isError: true);
             }
 
-            // بازمحاسبه ساعات کاری ماهانه در صورت حذف شدن یک تردد از داخل کارنامه
-            if (selectedEmployee != null && _deleteType == "Attendance") CalculateFilteredHours(selectedEmployee.Id);
-
-            // به‌روزرسانی لیست‌های صفحه و بازرندر رابط کاربری
+            // ابتدا لیست‌های صفحه از دیتابیس تازه می‌شوند و سپس ساعات کارنامه مجدداً محاسبه می‌گردند
             await RefreshDataAsync();
+            if (selectedEmployee != null && _deleteType == "Attendance")
+            {
+                CalculateFilteredHours(selectedEmployee.Id);
+            }
+
+            // بازرندر رابط کاربری
             await InvokeAsync(StateHasChanged);
         }
+
 
         // فراخوانی سرویس پرسنل جهت محاسبه ساعات موظفی، اضافه کاری، جمع کل و روزهای کاری ماه
         private void CalculateFilteredHours(int employeeId)
@@ -1281,6 +1298,14 @@ namespace sqlite_web.Components.Pages
             selectedSpecialHolidays = updatedHolidays;
             await AutoSaveWorkSettingsAsync();
         }
+        // هدایت مستقیم به صفحه ماهنامه جامع برای کارمند انتخاب‌شده از جدول یا کارنامه
+        protected void OpenEmployeeMonthlyReport(int employeeId)
+        {
+            CloseAllMobileDropdowns();
+            showModal = false;
+            NavigationManager.NavigateTo($"/admin/monthly-report/{employeeId}");
+        }
+
 
     }
 }

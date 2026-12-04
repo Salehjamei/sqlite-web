@@ -1,0 +1,175 @@
+﻿/* =========================================================================
+   🌓 استایل اکسترنال حالت روز و شب با کنتراست کامل برای جداول، دکمه‌ها و ورودی‌ها
+   ========================================================================= */
+
+/* حالت روز: صفحه سفید و متن سیاه */
+body.theme-light-mode,
+body.theme-light-mode .page,
+body.theme-light-mode main.content {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+}
+
+/* حالت شب: صفحه سیاه و متن سفید */
+body.theme-dark-mode,
+body.theme-dark-mode .page,
+body.theme-dark-mode main.content {
+    background-color: #0d0e12 !important;
+    color: #f8f9fa !important;
+}
+
+    /* کارت‌ها، کادرها و جداول در حالت شب */
+    body.theme-dark-mode .bg-white,
+    body.theme-dark-mode .bg-light,
+    body.theme-dark-mode .card {
+        background-color: #181a20 !important;
+        color: #f8f9fa !important;
+        border-color: #323642 !important;
+    }
+
+    body.theme-dark-mode .table,
+    body.theme-dark-mode .table > :not(caption) > * > * {
+        background-color: #16181e !important;
+        color: #f8f9fa !important;
+        border-color: #363b47 !important;
+    }
+
+    body.theme-dark-mode .table-hover > tbody > tr:hover > * {
+        background-color: #232732 !important;
+        color: #ffffff !important;
+    }
+
+    /* متون و عناوین در حالت شب */
+    body.theme-dark-mode .text-dark,
+    body.theme-dark-mode .text-muted,
+    body.theme-dark-mode td,
+    body.theme-dark-mode th,
+    body.theme-dark-mode label,
+    body.theme-dark-mode span:not(.badge),
+    body.theme-dark-mode h1, body.theme-dark-mode h2, body.theme-dark-mode h3,
+    body.theme-dark-mode h4, body.theme-dark-mode h5, body.theme-dark-mode h6 {
+        color: #f1f3f5 !important;
+    }
+
+    /* اصلاح دکمه‌های Outline در حالت شب تا هرگز گم نشوند */
+    body.theme-dark-mode .btn-outline-dark,
+    body.theme-dark-mode .btn-outline-secondary {
+        color: #e9ecef !important;
+        border-color: #6c757d !important;
+        background-color: rgba(255, 255, 255, 0.06) !important;
+    }
+
+        body.theme-dark-mode .btn-outline-dark:hover,
+        body.theme-dark-mode .btn-outline-secondary:hover {
+            background-color: #ffc107 !important;
+            color: #000000 !important;
+            border-color: #ffc107 !important;
+        }
+
+    body.theme-dark-mode .btn-outline-primary {
+        color: #6ea8fe !important;
+        border-color: #6ea8fe !important;
+    }
+
+    body.theme-dark-mode .btn-outline-success {
+        color: #75b798 !important;
+        border-color: #75b798 !important;
+    }
+
+    body.theme-dark-mode .btn-outline-danger {
+        color: #ea868f !important;
+        border-color: #ea868f !important;
+    }
+
+    /* ورودی‌ها و Placeholder در حالت شب */
+    body.theme-dark-mode .form-control,
+    body.theme-dark-mode .form-select,
+    body.theme-dark-mode .input-group-text {
+        background-color: #21242d !important;
+        color: #ffffff !important;
+        border-color: #495057 !important;
+    }
+
+        body.theme-dark-mode .form-control::placeholder {
+            color: #adb5bd !important;
+            opacity: 1 !important;
+        }
+    /* تیره کردن پس‌زمینه تمام مودال‌ها در حالت شب */
+    body.theme-dark-mode .modal-animation-fade,
+    body.theme-dark-mode .modal-content,
+    body.theme-dark-mode div[style*="border-radius: 10px"],
+    body.theme-dark-mode div[style*="border-radius: 12px"],
+    body.theme-dark-mode div[style*="max-width: 480px"],
+    body.theme-dark-mode div[style*="max-width: 460px"],
+    body.theme-dark-mode div[style*="max-width: 420px"],
+    body.theme-dark-mode div[style*="max-width: 390px"] {
+        background: #181a20 !important;
+        background-color: #181a20 !important;
+        color: #f8f9fa !important;
+        border-color: #343a40 !important;
+    }
+    /* حفظ رنگ‌بندی وضعیت‌های ماهنامه در حالت شب با کنتراست تیره و خوانا */
+    body.theme-dark-mode tr.row-complete > td {
+        background-color: #143624 !important;
+        color: #d1fae5 !important;
+    }
+
+    body.theme-dark-mode tr.row-incomplete > td {
+        background-color: #3b1d22 !important;
+        color: #ffe4e6 !important;
+    }
+
+    body.theme-dark-mode tr.row-absent > td {
+        background-color: #4a151b !important;
+        color: #fecdd3 !important;
+    }
+
+    body.theme-dark-mode tr.row-holiday > td {
+        background-color: #3f3312 !important;
+        color: #fef08a !important;
+    }
+
+    body.theme-dark-mode tr.row-manual > td {
+        background-color: #172b4d !important;
+        color: #dbeafe !important;
+    }
+
+    body.theme-dark-mode tr.row-paid-leave > td {
+        background-color: #113842 !important;
+        color: #cffafe !important;
+    }
+
+    body.theme-dark-mode tr.row-sick-leave > td {
+        background-color: #2e1a47 !important;
+        color: #f3e8ff !important;
+    }
+
+    body.theme-dark-mode tr.row-unpaid-leave > td {
+        background-color: #521319 !important;
+        color: #ffe4e6 !important;
+    }
+
+    body.theme-dark-mode tr.row-absent-with-overtime {
+        background: linear-gradient(90deg, #423310 0%, #423310 50%, #4a151b 50%, #4a151b 100%) !important;
+    }
+
+    body.theme-dark-mode tr.row-incomplete-with-overtime {
+        background: linear-gradient(90deg, #423310 0%, #423310 50%, #3b1d22 50%, #3b1d22 100%) !important;
+    }
+
+    body.theme-dark-mode tr.row-complete-with-overtime {
+        background: linear-gradient(90deg, #423310 0%, #423310 50%, #143624 50%, #143624 100%) !important;
+    }
+
+        body.theme-dark-mode tr.row-absent-with-overtime > td,
+        body.theme-dark-mode tr.row-incomplete-with-overtime > td,
+        body.theme-dark-mode tr.row-complete-with-overtime > td {
+            background-color: transparent !important;
+        }
+
+    /* تیره کردن کادر بازشونده ترددهای متعدد هر روز در حالت شب */
+    body.theme-dark-mode .sub-logs-box {
+        background-color: #1e212b !important;
+        border-color: #495057 !important;
+        color: #f8f9fa !important;
+    }

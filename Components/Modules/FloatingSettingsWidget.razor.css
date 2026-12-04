@@ -1,0 +1,198 @@
+/* کانتینر قطره دایره‌ای با حرکت روان در ۴ جهت */
+.droplet-dock {
+    position: fixed;
+    z-index: 99995;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    touch-action: none;
+    transition: left 0.8s cubic-bezier(0.22, 1.15, 0.36, 1), top 0.8s cubic-bezier(0.22, 1.15, 0.36, 1);
+}
+
+    .droplet-dock.pos-top-right {
+        top: 3.65rem;
+        left: calc(100vw - 40px);
+    }
+
+    .droplet-dock.pos-top-left {
+        top: 3.65rem;
+        left: 4px;
+    }
+
+    .droplet-dock.pos-bottom-right {
+        top: calc(100vh - 46px);
+        left: calc(100vw - 40px);
+    }
+
+    .droplet-dock.pos-bottom-left {
+        top: calc(100vh - 46px);
+        left: 4px;
+    }
+
+    .droplet-dock.dragging-active {
+        transition: none !important;
+    }
+
+/* قطره آب دایره‌ای کریستالی و براق (36px) */
+.droplet-tab {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.95), rgba(130, 210, 255, 0.42) 52%, rgba(20, 130, 235, 0.32) 100%);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow: inset 2px 3px 6px rgba(255, 255, 255, 0.95), inset -2px -3px 6px rgba(0, 105, 210, 0.32), 0 4px 14px rgba(0, 120, 235, 0.32);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+    .droplet-tab::before {
+        content: "";
+        position: absolute;
+        top: 6px;
+        left: 8px;
+        width: 8px;
+        height: 5px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.92);
+        transform: rotate(-30deg);
+        pointer-events: none;
+    }
+
+.water-gear-icon {
+    width: 19px;
+    height: 19px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.5s ease;
+}
+
+.droplet-tab.open .water-gear-icon {
+    transform: rotate(120deg);
+}
+
+.droplet-tab.stretching {
+    cursor: grabbing;
+    transform: scale(1.15, 0.88);
+}
+
+/* پهن شدن عمودی قطره هنگام برخورد به دیوار چپ یا راست */
+.droplet-tab.impact-wall-x {
+    animation: impactSideWall 0.55s cubic-bezier(0.22, 1.5, 0.45, 1);
+}
+
+@keyframes impactSideWall {
+    0% {
+        transform: scale(1, 1);
+    }
+
+    25% {
+        transform: scale(0.62, 1.42);
+    }
+
+    55% {
+        transform: scale(1.22, 0.82);
+    }
+
+    80% {
+        transform: scale(0.92, 1.08);
+    }
+
+    100% {
+        transform: scale(1, 1);
+    }
+}
+
+/* پهن شدن افقی قطره هنگام برخورد به سقف یا کف صفحه */
+.droplet-tab.impact-wall-y {
+    animation: impactTopBottomWall 0.55s cubic-bezier(0.22, 1.5, 0.45, 1);
+}
+
+@keyframes impactTopBottomWall {
+    0% {
+        transform: scale(1, 1);
+    }
+
+    25% {
+        transform: scale(1.42, 0.62);
+    }
+
+    55% {
+        transform: scale(0.82, 1.22);
+    }
+
+    80% {
+        transform: scale(1.08, 0.92);
+    }
+
+    100% {
+        transform: scale(1, 1);
+    }
+}
+
+/* پنل شیشه‌ای پولیمورفیسم بازشونده */
+.glass-settings-panel {
+    position: absolute;
+    width: 265px;
+    padding: 13px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.45);
+    backdrop-filter: blur(22px) saturate(180%);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.8);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.18), inset 0 1px 1px rgba(255, 255, 255, 0.95);
+    color: #111111;
+    animation: glassMorphIn 0.25s ease-out;
+}
+
+.droplet-dock.theme-dark .glass-settings-panel {
+    background: rgba(18, 20, 28, 0.62);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6), inset 0 1px 1px rgba(255, 255, 255, 0.25);
+    color: #f8f9fa;
+}
+
+.droplet-dock.pos-top-right .glass-settings-panel {
+    top: 42px;
+    right: 0;
+}
+
+.droplet-dock.pos-top-left .glass-settings-panel {
+    top: 42px;
+    left: 0;
+}
+
+.droplet-dock.pos-bottom-right .glass-settings-panel {
+    bottom: 42px;
+    right: 0;
+}
+
+.droplet-dock.pos-bottom-left .glass-settings-panel {
+    bottom: 42px;
+    left: 0;
+}
+
+@keyframes glassMorphIn {
+    from {
+        opacity: 0;
+        transform: scale(0.92);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@media print {
+    .droplet-dock {
+        display: none !important;
+    }
+}

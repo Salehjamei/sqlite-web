@@ -8,22 +8,26 @@ using sqlite_web.Components.Models;
 
 namespace sqlite_web.Services
 {
-    // سرویس متمرکز مدیریت داده‌های پرسنل، درخت دسته‌بندی سه‌سطحی و متدهای فیلتر مشترک بین صفحات
-    public class PersonnelService
+    // سرویس متمرکز مدیریت داده‌های پرسنل، درخت دسته‌بندی سه‌سطحی، ترددها و ماهنامه جامع (با ارث‌بری امنیتی از BaseSecureService)
+    public class PersonnelService : BaseSecureService
     {
-        private readonly IServiceScopeFactory _scopeFactory;
-
-        public PersonnelService(IServiceScopeFactory scopeFactory)
+        // سازنده سرویس و ارسال کارخانه ساخت اسکوپ دیتابیس به کلاس پایه امنیتی
+        public PersonnelService(
+            IServiceScopeFactory scopeFactory,
+            NotificationLogService notificationLogService,
+            SystemErrorLoggerService errorLogger)
+            : base(scopeFactory, notificationLogService, errorLogger)
         {
-            _scopeFactory = scopeFactory;
         }
 
         // واکشی ایزوله لیست کامل دسته‌بندی‌های سه‌سطحی پرسنل از دیتابیس بدون تداخل DbContext
         public async Task<List<PersonnelCategory>> GetAllCategoriesAsync()
         {
+            // ایجاد اسکوپ مستقل دیتابیس جهت جلوگیری از خطای هم‌زمانی کوئری‌ها در Blazor
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
+            // بارگذاری دسته‌بندی‌ها همراه با والد آن‌ها و مرتب‌سازی بر اساس سطح و عنوان
             return await db.PersonelCategorys
                 .Include(c => c.Parent)
                 .AsNoTracking()
@@ -35,12 +39,14 @@ namespace sqlite_web.Services
         // استخراج لیست کتگوری‌های اصلی (سطح ۱) برای پر کردن اولین سلکتور
         public List<PersonnelCategory> GetMainCategories(IEnumerable<PersonnelCategory> allCategories)
         {
+            // فیلتر کردن گره‌های ریشه که سطح آن‌ها برابر با ۱ است
             return allCategories.Where(c => c.Level == 1).ToList();
         }
 
         // استخراج لیست کتگوری‌های فرزند اول (سطح ۲) متناسب با کتگوری اصلی انتخاب‌شده
         public List<PersonnelCategory> GetSub1Categories(IEnumerable<PersonnelCategory> allCategories, int mainCatId)
         {
+            // بازگرداندن زیرمجموعه‌های سطح ۲ متصل به شناسه کتگوری اصلی انتخاب‌شده
             return allCategories
                 .Where(c => c.Level == 2 && (mainCatId == 0 || c.ParentId == mainCatId))
                 .ToList();
@@ -49,6 +55,7 @@ namespace sqlite_web.Services
         // استخراج لیست کتگوری‌های فرزند دوم (سطح ۳ - عنوان کاری) متناسب با فرزند اول انتخاب‌شده
         public List<PersonnelCategory> GetSub2Categories(IEnumerable<PersonnelCategory> allCategories, int sub1CatId)
         {
+            // بازگرداندن زیرمجموعه‌های سطح ۳ متصل به شناسه کتگوری فرزند اول
             return allCategories
                 .Where(c => c.Level == 3 && (sub1CatId == 0 || c.ParentId == sub1CatId))
                 .ToList();
@@ -57,9 +64,11 @@ namespace sqlite_web.Services
         // واکشی لیست پرسنل همراه با اطلاعات کامل دسته‌بندی‌های سه‌سطحی متصل به هر کارمند
         public async Task<List<Employee>> GetEmployeesAsync(bool onlyVisibleInKiosk = false)
         {
+            // ایجاد اسکوپ مستقل دیتابیس جهت واکشی بدون قفل شدن داده‌ها
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
+            // ساخت کوئری پایه همراه با بارگذاری دسته‌بندی‌های سه‌سطحی کارمند
             var query = db.Employees
                 .Include(e => e.MainCategory)
                 .Include(e => e.SubCategory1)
@@ -67,17 +76,20 @@ namespace sqlite_web.Services
                 .AsNoTracking()
                 .AsQueryable();
 
+            // اعمال فیلتر نمایش در کیوسک در صورت درخواست صفحه ثبت تردد پرسنل
             if (onlyVisibleInKiosk)
             {
                 query = query.Where(e => !e.IsHiddenFromKiosk);
             }
 
+            // مرتب‌سازی الفبایی پرسنل بر اساس نام و نام خانوادگی
             return await query.OrderBy(e => e.FullName).ToListAsync();
         }
 
         // واکشی ایزوله سوابق تردد پرسنل جهت نمایش وضعیت حضور در جداول کیوسک و پنل مدیریت
         public async Task<List<Attendance>> GetAllAttendancesAsync()
         {
+            // ایجاد اسکوپ مستقل دیتابیس جهت خواندن سریع تمام رکوردهای ورود و خروج
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
@@ -85,7 +97,6 @@ namespace sqlite_web.Services
                 .AsNoTracking()
                 .ToListAsync();
         }
-
         // متد مشترک فیلتر ترکیبی پرسنل بر اساس سلکتورهای دسته‌بندی سه‌سطحی و عبارت جستجو در تمام صفحات
         public IEnumerable<Employee> FilterEmployees(
             IEnumerable<Employee> sourceList,
@@ -94,17 +105,22 @@ namespace sqlite_web.Services
             int sub2CatId = 0,
             string? searchQuery = null)
         {
+            // شروع فیلتر روی لیست ورودی یا کالکشن خالی در صورت null بودن
             var query = sourceList ?? Enumerable.Empty<Employee>();
 
+            // اعمال فیلتر دسته‌بندی سطح اول در صورت انتخاب
             if (mainCatId > 0)
                 query = query.Where(e => e.MainCategoryId == mainCatId);
 
+            // اعمال فیلتر دسته‌بندی سطح دوم در صورت انتخاب
             if (sub1CatId > 0)
                 query = query.Where(e => e.SubCategory1Id == sub1CatId);
 
+            // اعمال فیلتر دسته‌بندی سطح سوم در صورت انتخاب
             if (sub2CatId > 0)
                 query = query.Where(e => e.SubCategory2Id == sub2CatId);
 
+            // اعمال جستجوی متنی هم‌زمان روی نام و نام خانوادگی یا کد پرسنلی/ملی
             if (!string.IsNullOrWhiteSpace(searchQuery))
             {
                 var q = searchQuery.Trim();
@@ -120,24 +136,28 @@ namespace sqlite_web.Services
         // تولید رشته خوانای مسیر دسته‌بندی کارمند برای نمایش در ردیف جداول (مثلاً: کارخانه / تولید / اپراتور)
         public string FormatEmployeeCategoryPath(Employee emp)
         {
+            // جمع‌آوری عنوان‌های غیرخالی سطوح دسته‌بندی کارمند
             var parts = new List<string>();
             if (emp.MainCategory != null) parts.Add(emp.MainCategory.Title);
             if (emp.SubCategory1 != null) parts.Add(emp.SubCategory1.Title);
             if (emp.SubCategory2 != null) parts.Add(emp.SubCategory2.Title);
 
+            // اتصال عنوان‌ها با جداکننده اسلش یا نمایش خط تیره در صورت نداشتن دسته‌بندی
             return parts.Any() ? string.Join(" / ", parts) : "-";
         }
-        // بررسی تکراری نبودن کد ملی کارمند در دیتابیس
+
+        // بررسی تکراری نبودن کد ملی/پرسنلی کارمند در دیتابیس پیش از ذخیره
         public async Task<bool> IsPersonnelCodeDuplicateAsync(string code, int? excludeEmployeeId = null)
         {
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
+            // جستجوی کد یکسان با نادیده گرفتن رکورد فعلی در حالت ویرایش
             return await db.Employees.AnyAsync(e =>
                 e.PersonnelCode == code && (!excludeEmployeeId.HasValue || e.Id != excludeEmployeeId.Value));
         }
 
-        // ثبت کارمند جدید یا ویرایش اطلاعات کارمند موجود همراه با ذخیره تاریخ شروع به کار (HireDate)
+        // ثبت کارمند جدید یا ویرایش اطلاعات کارمند موجود همراه با راستی‌آزمایی سطح دسترسی در کلاس پایه
         public async Task<(Employee? SavedEmployee, bool VisibilityChanged)> SaveOrUpdateEmployeeAsync(
             int? editingId,
             string fullName,
@@ -148,82 +168,107 @@ namespace sqlite_web.Services
             int? mainCatId,
             int? sub1CatId,
             int? sub2CatId,
-            int? createdByAdminId = null,
+            int? actorAdminId = null,
             DateTime? hireDate = null)
         {
-            using var scope = _scopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            // تعیین نوع مجوز مورد نیاز بر اساس حالت ویرایش یا ثبت کارمند جدید
+            var requiredPerm = editingId.HasValue ? AdminPermissionType.EditEmployee : AdminPermissionType.AddEmployee;
 
-            if (editingId.HasValue)
-            {
-                var emp = await db.Employees.FirstOrDefaultAsync(e => e.Id == editingId.Value);
-                if (emp == null) return (null, false);
-
-                bool visibilityChanged = emp.IsHiddenFromKiosk != isHiddenFromKiosk;
-
-                emp.FullName = fullName;
-                emp.Phone = phone;
-                emp.PersonnelCode = personnelCode;
-                emp.ImagePath = imagePath;
-                emp.IsHiddenFromKiosk = isHiddenFromKiosk;
-                emp.MainCategoryId = mainCatId;
-                emp.SubCategory1Id = sub1CatId;
-                emp.SubCategory2Id = sub2CatId;
-
-                if (hireDate.HasValue && hireDate.Value.Year > 1900)
+            // اجرای ایمن عملیات در اسکوپ دیتابیس پس از تایید هویت و سطح دسترسی ادمین در کلاس پایه
+            var (authorized, result) = await ExecuteAuthorizedAsync(
+                actorAdminId,
+                requiredPerm,
+                async (db, actorAdmin) =>
                 {
-                    emp.HireDate = hireDate.Value.Date;
-                }
+                    // حالت اول: ویرایش اطلاعات کارمند موجود
+                    if (editingId.HasValue)
+                    {
+                        var emp = await db.Employees.FirstOrDefaultAsync(e => e.Id == editingId.Value);
+                        if (emp == null) return ((Employee?)null, false);
 
-                db.Employees.Update(emp);
-                await db.SaveChangesAsync();
-                return (emp, visibilityChanged);
-            }
-            else
-            {
-                var newEmp = new Employee
-                {
-                    FullName = fullName,
-                    Phone = phone,
-                    PersonnelCode = personnelCode,
-                    ImagePath = imagePath,
-                    IsHiddenFromKiosk = isHiddenFromKiosk,
-                    MainCategoryId = mainCatId,
-                    SubCategory1Id = sub1CatId,
-                    SubCategory2Id = sub2CatId,
-                    HireDate = (hireDate.HasValue && hireDate.Value.Year > 1900) ? hireDate.Value.Date : DateTime.Today,
-                    CreatedByAdminId = createdByAdminId
-                };
+                        // تشخیص تغییر وضعیت نمایش کارمند در کیوسک
+                        bool visibilityChanged = emp.IsHiddenFromKiosk != isHiddenFromKiosk;
 
-                db.Employees.Add(newEmp);
-                await db.SaveChangesAsync();
-                return (newEmp, false);
-            }
+                        // به‌روزرسانی فیلدهای هویتی و دسته‌بندی کارمند
+                        emp.FullName = fullName;
+                        emp.Phone = phone;
+                        emp.PersonnelCode = personnelCode;
+                        emp.ImagePath = imagePath;
+                        emp.IsHiddenFromKiosk = isHiddenFromKiosk;
+                        emp.MainCategoryId = mainCatId;
+                        emp.SubCategory1Id = sub1CatId;
+                        emp.SubCategory2Id = sub2CatId;
+
+                        // به‌روزرسانی تاریخ شروع به کار در صورت ارسال مقدار معتبر
+                        if (hireDate.HasValue && hireDate.Value.Year > 1900)
+                        {
+                            emp.HireDate = hireDate.Value.Date;
+                        }
+
+                        db.Employees.Update(emp);
+                        await db.SaveChangesAsync();
+
+                        return ((Employee?)emp, visibilityChanged);
+                    }
+                    // حالت دوم: ایجاد پرونده کارمند جدید
+                    else
+                    {
+                        var newEmp = new Employee
+                        {
+                            FullName = fullName,
+                            Phone = phone,
+                            PersonnelCode = personnelCode,
+                            ImagePath = imagePath,
+                            IsHiddenFromKiosk = isHiddenFromKiosk,
+                            MainCategoryId = mainCatId,
+                            SubCategory1Id = sub1CatId,
+                            SubCategory2Id = sub2CatId,
+                            HireDate = (hireDate.HasValue && hireDate.Value.Year > 1900) ? hireDate.Value.Date : DateTime.Today,
+                            CreatedByAdminId = actorAdmin.Id
+                        };
+
+                        db.Employees.Add(newEmp);
+                        await db.SaveChangesAsync();
+                        return ((Employee?)newEmp, false);
+                    }
+                });
+
+            return authorized ? result : (null, false);
         }
-        // به‌روزرسانی مستقیم تاریخ شروع به کار پرسنل از داخل مودال پروفایل با کنترل اولین تردد
+
+        // به‌روزرسانی مستقیم تاریخ شروع به کار پرسنل از مودال پروفایل همراه با کنترل اولین تردد و مجوز ویرایش
         public async Task<(bool Success, string? ConflictDateFormatted)> UpdateEmployeeHireDateAsync(
             int employeeId,
             DateTime newHireDate,
-            sqlite_web.Components.Models.Calendar.PCalendar calManager)
+            sqlite_web.Components.Models.Calendar.PCalendar calManager,
+            int? actorAdminId = null)
         {
+            // بررسی اینکه تاریخ شروع به کار انتخاب‌شده از اولین تردد ثبت‌شده کارمند دیرتر نباشد
             var earliestAtt = await GetEarliestAttendanceDateAsync(employeeId);
             if (earliestAtt.HasValue && newHireDate.Date > earliestAtt.Value.Date)
             {
                 return (false, calManager.GetDynamicFormattedDate(earliestAtt.Value));
             }
 
-            using var scope = _scopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            // اجرای به‌روزرسانی تاریخ شروع به کار در دیتابیس با تایید مجوز EditEmployee
+            var (authorized, updated) = await ExecuteAuthorizedAsync(
+                actorAdminId,
+                AdminPermissionType.EditEmployee,
+                async (db, _) =>
+                {
+                    var emp = await db.Employees.FirstOrDefaultAsync(e => e.Id == employeeId);
+                    if (emp == null) return false;
 
-            var emp = await db.Employees.FirstOrDefaultAsync(e => e.Id == employeeId);
-            if (emp == null) return (false, null);
+                    emp.HireDate = newHireDate.Date;
+                    db.Employees.Update(emp);
+                    await db.SaveChangesAsync();
+                    return true;
+                });
 
-            emp.HireDate = newHireDate.Date;
-            db.Employees.Update(emp);
-            await db.SaveChangesAsync();
-            return (true, null);
+            return (authorized && updated, null);
         }
 
+        // واکشی اطلاعات کامل یک کارمند بر اساس شناسه جهت نمایش در مودال پروفایل
         public async Task<Employee?> GetEmployeeByIdAsync(int employeeId)
         {
             using var scope = _scopeFactory.CreateScope();
@@ -236,24 +281,31 @@ namespace sqlite_web.Services
                 .AsNoTracking()
                 .FirstOrDefaultAsync(e => e.Id == employeeId);
         }
-        // حذف کامل پرونده کارمند و تمام سوابق تردد او از دیتابیس به صورت ایزوله
-        public async Task<Employee?> DeleteEmployeeWithAttendancesAsync(int employeeId)
+
+        // حذف کامل پرونده کارمند و تمام سوابق تردد او همراه با راستی‌آزمایی مجوز DeleteEmployee
+        public async Task<Employee?> DeleteEmployeeWithAttendancesAsync(int employeeId, int? actorAdminId = null)
         {
-            using var scope = _scopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            // بررسی مجوز حذف (DeleteEmployee) پیش از پاک کردن پرونده و ترددهای کارمند
+            var (authorized, deletedEmp) = await ExecuteAuthorizedAsync(
+                actorAdminId,
+                AdminPermissionType.DeleteEmployee,
+                async (db, _) =>
+                {
+                    var emp = await db.Employees.FirstOrDefaultAsync(e => e.Id == employeeId);
+                    if (emp == null) return null;
 
-            var emp = await db.Employees.FirstOrDefaultAsync(e => e.Id == employeeId);
-            if (emp == null) return null;
+                    // حذف تمام ترددهای متصل به کارمند و سپس حذف خود پرونده کارمند
+                    var attendances = db.Attendances.Where(a => a.EmployeeId == employeeId);
+                    db.Attendances.RemoveRange(attendances);
+                    db.Employees.Remove(emp);
+                    await db.SaveChangesAsync();
 
-            var attendances = db.Attendances.Where(a => a.EmployeeId == employeeId);
-            db.Attendances.RemoveRange(attendances);
-            db.Employees.Remove(emp);
-            await db.SaveChangesAsync();
+                    return emp;
+                });
 
-            return emp;
+            return authorized ? deletedEmp : null;
         }
-
-        // ثبت ورود جدید (از کیوسک یا سریع ادمین) با بررسی عدم وجود تردد باز قبلی
+        // ثبت ورود جدید (از کیوسک یا ثبت سریع ادمین) با بررسی عدم وجود تردد باز قبلی برای کارمند
         public async Task<(bool Success, Attendance? Record)> RecordClockInAsync(
             int employeeId,
             DateTime clockInTime,
@@ -262,12 +314,15 @@ namespace sqlite_web.Services
             string? locationName,
             int? adminId = null)
         {
+            // ایجاد اسکوپ مستقل دیتابیس جهت جلوگیری از تداخل تراکنش‌ها
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
+            // جلوگیری از ثبت ورود تکراری در صورتی که کارمند هنوز خروج نزده باشد
             bool hasOpen = await db.Attendances.AnyAsync(a => a.EmployeeId == employeeId && a.ClockOutTime == null);
             if (hasOpen) return (false, null);
 
+            // ساخت رکورد جدید ورود همراه با موقعیت مکانی و منبع ثبت
             var att = new Attendance
             {
                 EmployeeId = employeeId,
@@ -284,19 +339,21 @@ namespace sqlite_web.Services
             return (true, att);
         }
 
-        // ثبت خروج روی یک رکورد تردد باز (از کیوسک یا سریع ادمین)
+        // ثبت خروج روی یک رکورد تردد باز (از کیوسک یا ثبت سریع ادمین)
         public async Task<Attendance?> RecordClockOutAsync(
             int attendanceId,
             DateTime clockOutTime,
             string? coordinates,
             int? adminId = null)
         {
+            // ایجاد اسکوپ مستقل دیتابیس جهت واکشی و به‌روزرسانی رکورد تردد باز
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
             var att = await db.Attendances.FirstOrDefaultAsync(a => a.Id == attendanceId);
             if (att == null) return null;
 
+            // ثبت زمان خروج، مختصات جغرافیایی خروج و شناسه ادمین تغییر‌دهنده (در صورت ثبت توسط مدیر)
             att.ClockOutTime = clockOutTime;
             att.ClockOutLocation = coordinates;
             if (adminId.HasValue)
@@ -309,75 +366,91 @@ namespace sqlite_web.Services
             return att;
         }
 
-        // ثبت دستی یا ویرایش رکورد تردد در کارنامه همراه با ثبت تاریخچه تغییرات (Audit Log)
+        // ثبت دستی یا ویرایش رکورد تردد در کارنامه همراه با راستی‌آزمایی مجوز ویرایش و ثبت تاریخچه (Audit Log)
         public async Task<bool> SaveOrUpdateManualAttendanceAsync(
             int? editingAttendanceId,
             int employeeId,
             DateTime inTime,
             DateTime outTime,
             int? adminId,
-            string adminUsername,
             string auditReason)
         {
-            using var scope = _scopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-            if (editingAttendanceId.HasValue)
-            {
-                var att = await db.Attendances.FirstOrDefaultAsync(a => a.Id == editingAttendanceId.Value);
-                if (att == null) return false;
-
-                db.AttendanceEditLogs.Add(new AttendanceEditLog
+            // اجرای ایمن عملیات با بررسی مجوز EditEmployee و دریافت موجودیت واقعی ادمین آنلاین
+            var (authorized, success) = await ExecuteAuthorizedAsync(
+                adminId,
+                AdminPermissionType.EditEmployee,
+                async (db, actorAdmin) =>
                 {
-                    AttendanceId = att.Id,
-                    AdminId = adminId ?? 0,
-                    AdminUsername = adminUsername,
-                    EditDate = DateTime.Now,
-                    OldClockInTime = att.ClockInTime,
-                    OldClockOutTime = att.ClockOutTime,
-                    NewClockInTime = inTime,
-                    NewClockOutTime = outTime,
-                    Reason = auditReason
+                    // حالت اول: ویرایش ساعت ورود و خروج یک تردد موجود همراه با ثبت سابقه تغییر در Audit Log
+                    if (editingAttendanceId.HasValue)
+                    {
+                        var att = await db.Attendances.FirstOrDefaultAsync(a => a.Id == editingAttendanceId.Value);
+                        if (att == null) return false;
+
+                        // ثبت مشخصات کامل تغییر در جدول تاریخچه ویرایش‌ها با نام کاربری معتبر ادمین
+                        db.AttendanceEditLogs.Add(new AttendanceEditLog
+                        {
+                            AttendanceId = att.Id,
+                            AdminId = actorAdmin.Id,
+                            AdminUsername = actorAdmin.Username,
+                            EditDate = DateTime.Now,
+                            OldClockInTime = att.ClockInTime,
+                            OldClockOutTime = att.ClockOutTime,
+                            NewClockInTime = inTime,
+                            NewClockOutTime = outTime,
+                            Reason = auditReason
+                        });
+
+                        // اعمال زمان‌های جدید روی رکورد تردد
+                        att.ClockInTime = inTime;
+                        att.ClockOutTime = outTime;
+                        att.LastModifiedByAdminId = actorAdmin.Id;
+
+                        db.Attendances.Update(att);
+                    }
+                    // حالت دوم: ثبت دستی یک تردد جدید توسط ادمین
+                    else
+                    {
+                        db.Attendances.Add(new Attendance
+                        {
+                            EmployeeId = employeeId,
+                            ClockInTime = inTime,
+                            ClockOutTime = outTime,
+                            CreationDate = DateTime.Now,
+                            EntrySource = "AdminManual",
+                            CreatedByAdminId = actorAdmin.Id,
+                            LastModifiedByAdminId = actorAdmin.Id
+                        });
+                    }
+
+                    await db.SaveChangesAsync();
+                    return true;
                 });
 
-                att.ClockInTime = inTime;
-                att.ClockOutTime = outTime;
-                att.LastModifiedByAdminId = adminId;
-
-                db.Attendances.Update(att);
-            }
-            else
-            {
-                db.Attendances.Add(new Attendance
-                {
-                    EmployeeId = employeeId,
-                    ClockInTime = inTime,
-                    ClockOutTime = outTime,
-                    CreationDate = DateTime.Now,
-                    EntrySource = "AdminManual",
-                    CreatedByAdminId = adminId,
-                    LastModifiedByAdminId = adminId
-                });
-            }
-
-            await db.SaveChangesAsync();
-            return true;
+            return authorized && success;
         }
 
-        // حذف تکی یک رکورد تردد از کارنامه پرسنل
-        public async Task<Attendance?> DeleteAttendanceRecordAsync(int attendanceId)
+        // حذف تکی یک رکورد تردد از کارنامه پرسنل همراه با راستی‌آزمایی مجوز DeleteEmployee در کلاس پایه
+        public async Task<Attendance?> DeleteAttendanceRecordAsync(int attendanceId, int? actorAdminId = null)
         {
-            using var scope = _scopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            // اجرای عملیات حذف تنها پس از تایید سطح دسترسی حذف ادمین در دیتابیس
+            var (authorized, deletedAtt) = await ExecuteAuthorizedAsync(
+                actorAdminId,
+                AdminPermissionType.DeleteEmployee,
+                async (db, _) =>
+                {
+                    var att = await db.Attendances.FirstOrDefaultAsync(a => a.Id == attendanceId);
+                    if (att == null) return null;
 
-            var att = await db.Attendances.FirstOrDefaultAsync(a => a.Id == attendanceId);
-            if (att == null) return null;
+                    db.Attendances.Remove(att);
+                    await db.SaveChangesAsync();
+                    return att;
+                });
 
-            db.Attendances.Remove(att);
-            await db.SaveChangesAsync();
-            return att;
+            return authorized ? deletedAtt : null;
         }
-        // مدل نگهداری نتایج محاسبات کارکرد ماهانه و روزهای کاری پرسنل
+
+        // مدل نگهداری نتایج خلاصه کارکرد ماهانه و روزهای کاری پرسنل برای پنجره کارنامه
         public class WorkReportSummary
         {
             public string RegularHours { get; set; } = "00:00";
@@ -460,7 +533,7 @@ namespace sqlite_web.Services
                             expectedWorkingDays++;
                     }
                 }
-                // جداسازی رکوردها و روزهای غیرتعطیل ماه در تقویم میلادی
+                // جداسازی رکوردها و روزهای غیرتعطیل ماه در تقویم میلادی و ترکی
                 else
                 {
                     monthlyRecords = allRecords.Where(a => a.ClockInTime!.Value.Year == targetYear
@@ -477,11 +550,10 @@ namespace sqlite_web.Services
             }
             else
             {
-                // در حالت انتخاب همه ماه‌ها، تمام رکوردها لحاظ شده و کل روزهای ماه صفر می‌ماند تا فقط روزهای کارکرد نمایش داده شود
+                // در حالت انتخاب همه ماه‌ها، تمام رکوردها لحاظ شده و کل روزهای ماه صفر می‌ماند
                 monthlyRecords = allRecords;
                 expectedWorkingDays = 0;
             }
-
             double totalRegularMinutes = 0;
             double totalOvertimeMinutes = 0;
             double totalDeficitMinutes = 0;
@@ -494,21 +566,17 @@ namespace sqlite_web.Services
                 DateTime clockOut = rec.ClockOutTime ?? DateTime.Now;
                 double totalDuration = (clockOut - clockIn).TotalMinutes;
 
-                // نادیده گرفتن ردیف‌های با کارکرد صفر
                 if (totalDuration <= 0)
                     continue;
 
-                // ثبت تاریخ روز دارای کارکرد مفید
                 workedDates.Add(clockIn.Date);
 
-                // احتساب کل زمان کارکرد روزهای تعطیل هفتگی یا تعطیلات خاص تقویم به عنوان ۱۰۰٪ اضافه کاری
+                // احتساب کل زمان کارکرد روزهای تعطیل به عنوان ۱۰۰٪ اضافه کاری
                 bool isHoliday = offDaysList.Contains(clockIn.DayOfWeek.ToString()) || specialHolidayDates.Contains(clockIn.ToString("yyyy-MM-dd"));
                 if (isHoliday)
                 {
                     if (isOvertimeEnabled)
-                    {
                         totalOvertimeMinutes += totalDuration;
-                    }
                     continue;
                 }
 
@@ -546,7 +614,7 @@ namespace sqlite_web.Services
                 }
             }
 
-            // اعمال تهاتر کسری کار از اضافه کاری در صورت فعال بودن اضافه کاری و رسیدن به آستانه
+            // اعمال تهاتر کسری کار از اضافه کاری در صورت عبور از آستانه مجاز
             if (isOvertimeEnabled && totalDeficitMinutes >= thresholdMinutes)
             {
                 double compensation = Math.Min(totalOvertimeMinutes, totalDeficitMinutes);
@@ -555,14 +623,11 @@ namespace sqlite_web.Services
             }
             else if (!isOvertimeEnabled)
             {
-                // صفر کردن کامل اضافه کاری در صورت غیرفعال بودن در تنظیمات
                 totalOvertimeMinutes = 0;
             }
 
-            // محاسبه جمع کل (مجموع ساعات موظفی و اضافه کاری)
             double combinedMinutes = totalRegularMinutes + totalOvertimeMinutes;
 
-            // بازگرداندن خروجی نهایی قالب‌بندی‌شده به صفحه کارنامه
             return new WorkReportSummary
             {
                 RegularHours = $"{(int)(totalRegularMinutes / 60):00}:{(int)(totalRegularMinutes % 60):00}",
@@ -572,7 +637,7 @@ namespace sqlite_web.Services
                 ExpectedWorkingDaysInMonth = expectedWorkingDays
             };
         }
-        // وضعیت روز در جدول ماهنامه جامع پرسنل
+                // وضعیت روز در جدول ماهنامه جامع پرسنل
         public enum DailySheetStatus
         {
             Complete,       // کارکرد کامل موظفی (سبز)
@@ -615,6 +680,7 @@ namespace sqlite_web.Services
                 ? $"{(LatePenaltyDeductedMinutes + UnpaidAbsenceDeductedMinutes) / 60:00}:{(LatePenaltyDeductedMinutes + UnpaidAbsenceDeductedMinutes) % 60:00}"
                 : "-";
         }
+
         // مدل خروجی کل ماهنامه یک کارمند در ماه انتخاب‌شده
         public class EmployeeMonthlySheetResult
         {
@@ -639,6 +705,7 @@ namespace sqlite_web.Services
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
+            // ساخت شیء خروجی نهایی ماهنامه
             var result = new EmployeeMonthlySheetResult();
 
             // واکشی تمام رکوردهای تردد ثبت‌شده کارمند به ترتیب زمان ورود از دیتابیس
@@ -659,12 +726,12 @@ namespace sqlite_web.Services
             int lateGraceMinutes = settings?.DeficitThresholdMinutes ?? 15;
             bool isOvertimeEnabled = settings?.EnableOvertimeCalculation ?? true;
 
-            // تبدیل ساعات شروع و پایان موظفی به TimeSpan و محاسبه سقف دقایق موظفی یک روز کامل (مثلاً ۱۰:۳۰ معادل ۶۳۰ دقیقه)
+            // تبدیل ساعات شروع و پایان موظفی به TimeSpan و محاسبه سقف دقایق موظفی یک روز کامل
             TimeSpan regStart = TimeSpan.TryParse(startTimeStr, out var s) ? s : TimeSpan.FromHours(7);
             TimeSpan regEnd = TimeSpan.TryParse(endTimeStr, out var e) ? e : TimeSpan.FromHours(17).Add(TimeSpan.FromMinutes(30));
             int maxExpectedRegularMinutes = Math.Max(0, (int)(regEnd - regStart).TotalMinutes);
 
-            // تبدیل لیست روزهای تعطیل هفتگی و روزهای تعطیل خاص تقویم به کالکشن‌های قابل جستجو
+            // جداسازی لیست روزهای تعطیل هفتگی و روزهای تعطیل خاص تقویم
             var offDaysList = offDaysStr.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
                                         .Select(d => d.Trim())
                                         .ToList();
@@ -674,17 +741,18 @@ namespace sqlite_web.Services
                                         .Select(d => d.Trim())
                                         .ToHashSet();
 
-            // محاسبه تعداد روزهای واقعی ماه انتخاب‌شده بر اساس تقویم فعال (۲۸، ۲۹، ۳۰ یا ۳۱ روز)
+            // محاسبه تعداد روزهای واقعی ماه انتخاب‌شده بر اساس تقویم فعال (۲۸ تا ۳۱ روز)
             int daysInMonth = calManager.GetDaysInMonthDynamic(targetYear.ToString(), targetMonth.ToString("D2"));
 
-            // متغیرهای تجمیعی دقایق کل ماه
+            // تعریف متغیرهای تجمیعی دقایق موظفی، اضافه کاری و کسورات کل ماه
             int sumRegularMinutes = 0;
             int sumOvertimeMinutes = 0;
             int sumTotalDeductionMinutes = 0;
+
             // پیمایش تک‌تک روزهای ماه از روز اول تا آخرین روز ماه
             for (int day = 1; day <= daysInMonth; day++)
             {
-                // تبدیل تاریخ روز جاری در تقویم فعال به تاریخ میلادی استاندارد
+                // تبدیل تاریخ روز جاری تقویم فعال به تاریخ میلادی استاندارد
                 DateTime currentDayDate = calManager.ParseFormFieldsToDateTime(
                     targetYear.ToString(),
                     targetMonth.ToString("D2"),
@@ -692,14 +760,14 @@ namespace sqlite_web.Services
                     "12:00"
                 ).Date;
 
-                // بررسی تعطیل بودن روز (تعطیل هفتگی یا تعطیل خاص ثبت‌شده در تقویم)
+                // تشخیص تعطیل بودن روز (تعطیل هفتگی یا تعطیل خاص ثبت‌شده)
                 bool isHoliday = offDaysList.Contains(currentDayDate.DayOfWeek.ToString())
                                  || specialHolidayDates.Contains(currentDayDate.ToString("yyyy-MM-dd"));
 
                 // افزایش شمارنده روزهای کاری موظفی ماه در صورت غیرتعطیل بودن روز
                 if (!isHoliday) result.ExpectedWorkingDaysCount++;
 
-                // استخراج تمام ترددهای ثبت‌شده کارمند در همین روز به ترتیب زمان ورود
+                // استخراج تمام ورود و خروج‌های ثبت‌شده کارمند در همین روز
                 var dayLogs = allEmpAttendances
                     .Where(a => a.ClockInTime!.Value.Date == currentDayDate)
                     .OrderBy(a => a.ClockInTime)
@@ -708,6 +776,7 @@ namespace sqlite_web.Services
                 // بررسی وجود ثبت دستی یا تایید مرخصی توسط ادمین برای این تاریخ
                 var savedOverride = manualOverrides.FirstOrDefault(m => m.WorkDate.Date == currentDayDate && m.IsManuallyOverridden);
 
+                // ساخت مدل ردیف روز جاری
                 var dayItem = new MonthlyDaySheetItem
                 {
                     Date = currentDayDate,
@@ -724,7 +793,7 @@ namespace sqlite_web.Services
                     dayItem.DayStatusType = savedOverride.DayStatusType;
                     dayItem.AdminNote = savedOverride.AdminNote;
 
-                    // محاسبه اضافه کاری واقعی روز در صورت وجود تردد خارج از شیفت (حتی اگر برای تایم موظفی مرخصی ثبت شده باشد)
+                    // محاسبه اضافه کاری واقعی روز در صورت حضور کارمند خارج از بازه موظفی
                     int actualOvertimeMins = 0;
                     if (isOvertimeEnabled && dayLogs.Any())
                     {
@@ -745,7 +814,8 @@ namespace sqlite_web.Services
                         }
                         actualOvertimeMins = (int)Math.Round(tempOver);
                     }
-                    // مرخصی با حقوق: بدون کسر از ساعت کاری + حفظ اضافه کاری احتمالی
+
+                    // اعمال قانون مرخصی با حقوق (بدون کسر از ساعت کاری + حفظ اضافه کاری)
                     if (savedOverride.DayStatusType == "PaidLeave")
                     {
                         dayItem.RegularMinutes = 0;
@@ -753,7 +823,7 @@ namespace sqlite_web.Services
                         dayItem.Status = DailySheetStatus.PaidLeave;
                         if (dayItem.OvertimeMinutes > 0) result.WorkedDaysCount++;
                     }
-                    // مرخصی استعلاجی پزشکی: بدون کسر از ساعت کاری + حفظ اضافه کاری احتمالی
+                    // اعمال قانون مرخصی استعلاجی پزشکی (بدون کسر از ساعت کاری + حفظ اضافه کاری)
                     else if (savedOverride.DayStatusType == "SickLeave")
                     {
                         dayItem.RegularMinutes = 0;
@@ -761,7 +831,7 @@ namespace sqlite_web.Services
                         dayItem.Status = DailySheetStatus.SickLeave;
                         if (dayItem.OvertimeMinutes > 0) result.WorkedDaysCount++;
                     }
-                    // مرخصی بدون حقوق: کسر معادل یک روز موظفی کامل (مثلاً ۱۰:۳۰) + حفظ اضافه کاری احتمالی
+                    // اعمال قانون مرخصی بدون حقوق (کسر معادل یک روز موظفی کامل + حفظ اضافه کاری)
                     else if (savedOverride.DayStatusType == "UnpaidLeave")
                     {
                         dayItem.RegularMinutes = 0;
@@ -771,7 +841,7 @@ namespace sqlite_web.Services
                         result.AbsentDaysCount++;
                         if (dayItem.OvertimeMinutes > 0) result.WorkedDaysCount++;
                     }
-                    // اصلاح دستی مستقیم ساعت موظفی و اضافه کاری نهایی روز توسط ادمین
+                    // اعمال مقادیر دستی مستقیم ثبت‌شده توسط ادمین
                     else
                     {
                         dayItem.RegularMinutes = savedOverride.FinalRegularMinutes;
@@ -784,6 +854,7 @@ namespace sqlite_web.Services
                 // حالت دوم: محاسبه خودکار سیستم بر اساس ترددهای ثبت‌شده (غیبت تاییدنشده هیچ کسری خودکاری ندارد)
                 else
                 {
+                    // اگر در این روز هیچ ورود و خروجی ثبت نشده باشد
                     if (!dayLogs.Any())
                     {
                         dayItem.RegularMinutes = 0;
@@ -791,12 +862,13 @@ namespace sqlite_web.Services
                         dayItem.Status = isHoliday ? DailySheetStatus.Holiday : DailySheetStatus.Absent;
                         if (!isHoliday) result.AbsentDaysCount++;
                     }
+                    // اگر در این روز یک یا چند تردد ثبت شده باشد
                     else
                     {
                         double dayReg = 0;
                         double dayOver = 0;
 
-                        // تفکیک دقایق کارکرد عادی و اضافه کاری برای تمامی ورود و خروج‌های روز
+                        // پیمایش تمام ورود و خروج‌های روز جاری و تفکیک دقایق موظفی و اضافه کاری
                         foreach (var rec in dayLogs)
                         {
                             DateTime cIn = rec.ClockInTime!.Value;
@@ -804,6 +876,7 @@ namespace sqlite_web.Services
                             double duration = (cOut - cIn).TotalMinutes;
                             if (duration <= 0) continue;
 
+                            // در روز تعطیل کل کارکرد به عنوان ۱۰۰٪ اضافه کاری محاسبه می‌شود
                             if (isHoliday)
                             {
                                 if (isOvertimeEnabled) dayOver += duration;
@@ -813,12 +886,14 @@ namespace sqlite_web.Services
                             DateTime shiftStart = currentDayDate.Add(regStart);
                             DateTime shiftEnd = currentDayDate.Add(regEnd);
 
+                            // محاسبه اضافه کاری قبل از شروع رسمی شیفت
                             if (isOvertimeEnabled && cIn < shiftStart)
                             {
                                 DateTime earlyEnd = cOut < shiftStart ? cOut : shiftStart;
                                 dayOver += (earlyEnd - cIn).TotalMinutes;
                             }
 
+                            // محاسبه کارکرد عادی در بازه مجاز ساعت موظفی
                             DateTime effIn = cIn < shiftStart ? shiftStart : cIn;
                             DateTime effOut = cOut > shiftEnd ? shiftEnd : cOut;
                             if (effIn < effOut)
@@ -826,6 +901,7 @@ namespace sqlite_web.Services
                                 dayReg += (effOut - effIn).TotalMinutes;
                             }
 
+                            // محاسبه اضافه کاری بعد از پایان رسمی شیفت
                             if (isOvertimeEnabled && cOut > shiftEnd)
                             {
                                 DateTime lateOverStart = cIn > shiftEnd ? cIn : shiftEnd;
@@ -836,7 +912,7 @@ namespace sqlite_web.Services
                         dayItem.RegularMinutes = (int)Math.Round(dayReg);
                         dayItem.OvertimeMinutes = isOvertimeEnabled ? (int)Math.Round(dayOver) : 0;
 
-                        // اگر روز غیرتعطیل باشد و کارمند هیچ حضوری در بازه موظفی نداشته باشد (فقط حضور اضافه کاری داشته باشد)
+                        // اگر کارمند در روز غیرتعطیل هیچ حضوری در تایم موظفی نداشته باشد (فقط اضافه کاری داشته باشد)
                         if (!isHoliday && dayItem.RegularMinutes == 0)
                         {
                             dayItem.Status = DailySheetStatus.Absent;
@@ -857,6 +933,7 @@ namespace sqlite_web.Services
                                     int lateMins = (int)Math.Floor((firstRegularLog.ClockInTime!.Value - shiftStart).TotalMinutes);
                                     dayItem.LateArrivalMinutes = lateMins;
 
+                                    // اعمال کسر دیرکرد در صورت عبور تاخیر از فرجه مجاز روزانه
                                     if (lateMins > lateGraceMinutes)
                                     {
                                         dayItem.LatePenaltyDeductedMinutes = lateMins;
@@ -867,6 +944,7 @@ namespace sqlite_web.Services
                             if (dayItem.RegularMinutes > 0 || dayItem.OvertimeMinutes > 0)
                                 result.WorkedDaysCount++;
 
+                            // تعیین وضعیت نهایی ردیف روز (تعطیل، کامل موظفی یا ناقص موظفی)
                             if (isHoliday)
                                 dayItem.Status = DailySheetStatus.Holiday;
                             else if (dayItem.RegularMinutes >= maxExpectedRegularMinutes && dayItem.LatePenaltyDeductedMinutes == 0)
@@ -876,7 +954,8 @@ namespace sqlite_web.Services
                         }
                     }
                 }
-                // جمع زدن دقایق روز جاری در متغیرهای تجمیعی ماه
+
+                // افزودن مقادیر روز جاری به جمع کل ماه
                 sumRegularMinutes += dayItem.RegularMinutes;
                 sumOvertimeMinutes += dayItem.OvertimeMinutes;
                 sumTotalDeductionMinutes += (dayItem.LatePenaltyDeductedMinutes + dayItem.UnpaidAbsenceDeductedMinutes);
@@ -896,7 +975,7 @@ namespace sqlite_web.Services
                 }
             }
 
-            // محاسبه جمع کل (مجموع ساعات موظفی و اضافه کاری نهایی ماه) و قالب‌بندی خروجی‌ها
+            // محاسبه جمع کل نهایی ماه و قالب‌بندی خروجی‌ها به فرمت ساعت و دقیقه
             int combinedMins = sumRegularMinutes + sumOvertimeMinutes;
             result.TotalRegularHours = $"{sumRegularMinutes / 60:00}:{sumRegularMinutes % 60:00}";
             result.TotalOvertimeHours = $"{sumOvertimeMinutes / 60:00}:{sumOvertimeMinutes % 60:00}";
@@ -905,8 +984,7 @@ namespace sqlite_web.Services
 
             return result;
         }
-
-        // ذخیره یا به‌روزرسانی دستی کارکرد نهایی و نوع وضعیت/مرخصی یک روز خاص در سرور (جهت چاپ و خروجی اکسل)
+        // ذخیره دستی کارکرد نهایی یا مرخصی یک روز در سرور همراه با راستی‌آزمایی مجوز EditEmployee و ثبت اعلان در تاریخچه
         public async Task<bool> SaveManualDailyOverrideAsync(
             int employeeId,
             DateTime workDate,
@@ -916,94 +994,133 @@ namespace sqlite_web.Services
             string? adminNote,
             int? adminId)
         {
-            using var scope = _scopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-            var targetDate = workDate.Date;
-            var existing = await db.DailyWorkSummaries
-                .FirstOrDefaultAsync(d => d.EmployeeId == employeeId && d.WorkDate == targetDate);
-
-            if (existing == null)
-            {
-                existing = new DailyWorkSummary
+            // اجرای ایمن عملیات در اسکوپ ایزوله دیتابیس با بررسی مجوز ویرایش در کلاس پایه
+            var (authorized, success) = await ExecuteAuthorizedAsync(
+                adminId,
+                AdminPermissionType.EditEmployee,
+                async (db, actorAdmin) =>
                 {
-                    EmployeeId = employeeId,
-                    WorkDate = targetDate
-                };
-                db.DailyWorkSummaries.Add(existing);
-            }
+                    // جستجوی رکورد خلاصه کارکرد برای تاریخ انتخاب‌شده
+                    var targetDate = workDate.Date;
+                    var existing = await db.DailyWorkSummaries
+                        .FirstOrDefaultAsync(d => d.EmployeeId == employeeId && d.WorkDate == targetDate);
 
-            existing.FinalRegularMinutes = Math.Max(0, finalRegularMinutes);
-            existing.FinalOvertimeMinutes = Math.Max(0, finalOvertimeMinutes);
-            existing.DayStatusType = string.IsNullOrWhiteSpace(dayStatusType) ? "Normal" : dayStatusType;
-            existing.IsManuallyOverridden = true;
-            existing.AdminNote = adminNote;
-            existing.ModifiedByAdminId = adminId;
-            existing.UpdatedAt = DateTime.Now;
+                    // ایجاد رکورد جدید در صورت نبود سابقه قبلی برای آن روز
+                    if (existing == null)
+                    {
+                        existing = new DailyWorkSummary
+                        {
+                            EmployeeId = employeeId,
+                            WorkDate = targetDate
+                        };
+                        db.DailyWorkSummaries.Add(existing);
+                    }
 
-            await db.SaveChangesAsync();
-            return true;
+                    // ثبت مقادیر نهایی، نوع وضعیت روز، یادداشت ادمین و شناسه مدیر ثبت‌کننده
+                    existing.FinalRegularMinutes = Math.Max(0, finalRegularMinutes);
+                    existing.FinalOvertimeMinutes = Math.Max(0, finalOvertimeMinutes);
+                    existing.DayStatusType = string.IsNullOrWhiteSpace(dayStatusType) ? "Normal" : dayStatusType;
+                    existing.IsManuallyOverridden = true;
+                    existing.AdminNote = adminNote;
+                    existing.ModifiedByAdminId = actorAdmin.Id;
+                    existing.UpdatedAt = DateTime.Now;
+
+                    // ذخیره نهایی تغییرات در جدول خلاصه کارکرد روزانه دیتابیس
+                    await db.SaveChangesAsync();
+
+                    // واکشی مشخصات کارمند هدف جهت ثبت دقیق در تاریخچه اعلانات سرور
+                    var emp = await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == employeeId);
+                    string coloredEmp = $"<span style='color: #0d6efd; font-weight: 900;'>«{emp?.FullName ?? "-"}»</span>";
+                    string coloredAdmin = $"<span style='color: #dc3545; font-weight: 900;'>«{actorAdmin.Username}»</span>";
+                    string dateText = targetDate.ToString("yyyy-MM-dd");
+
+                    // ثبت اعلان متناسب با نوع عملیات (اصلاح دستی ساعات یا ثبت مرخصی با حقوق/استعلاجی/بدون حقوق)
+                    if (existing.DayStatusType == "Normal")
+                    {
+                        await LogNotificationAsync(
+                            category: "Timesheet",
+                            subCategory: "ManualDailySave",
+                            messageKey: "PCal_Notif_MonthlyManualSaved",
+                            args: new object[] { dateText, coloredEmp, coloredAdmin },
+                            notificationType: "Info",
+                            actorAdmin: actorAdmin,
+                            targetEmployee: emp,
+                            eventDateTime: targetDate
+                        );
+                    }
+                    else
+                    {
+                        await LogNotificationAsync(
+                            category: "Timesheet",
+                            subCategory: "LeaveRecorded",
+                            messageKey: "PCal_Notif_MonthlyLeaveSaved",
+                            args: new object[] { existing.DayStatusType, dateText, coloredEmp, coloredAdmin },
+                            notificationType: "Warning",
+                            actorAdmin: actorAdmin,
+                            targetEmployee: emp,
+                            eventDateTime: targetDate
+                        );
+                    }
+
+                    return true;
+                },
+                sourceLocation: "PersonnelService.SaveManualDailyOverrideAsync");
+
+            // بازگرداندن نتیجه نهایی تنها در صورت تایید مجوز و موفقیت ذخیره و ثبت اعلان
+            return authorized && success;
         }
 
 
-        // بازنشانی یک روز به حالت محاسبه خودکار سیستم و حذف اصلاح دستی ادمین
-        public async Task<bool> ResetManualDailyOverrideAsync(int employeeId, DateTime workDate)
+        // بازنشانی یک روز به محاسبه خودکار سیستم همراه با راستی‌آزمایی مجوز EditEmployee و ثبت اعلان در تاریخچه
+        public async Task<bool> ResetManualDailyOverrideAsync(int employeeId, DateTime workDate, int? adminId)
         {
-            using var scope = _scopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            // اجرای ایمن عملیات حذف اصلاح دستی در اسکوپ ایزوله دیتابیس با بررسی مجوز ویرایش
+            var (authorized, success) = await ExecuteAuthorizedAsync(
+                adminId,
+                AdminPermissionType.EditEmployee,
+                async (db, actorAdmin) =>
+                {
+                    // جستجوی رکورد خلاصه کارکرد دستی ثبت‌شده برای تاریخ انتخاب‌شده
+                    var targetDate = workDate.Date;
+                    var existing = await db.DailyWorkSummaries
+                        .FirstOrDefaultAsync(d => d.EmployeeId == employeeId && d.WorkDate == targetDate);
 
-            var targetDate = workDate.Date;
-            var existing = await db.DailyWorkSummaries
-                .FirstOrDefaultAsync(d => d.EmployeeId == employeeId && d.WorkDate == targetDate);
+                    // حذف رکورد دستی در صورت وجود و بازگرداندن محاسبات آن روز به حالت خودکار سیستم
+                    if (existing != null)
+                    {
+                        db.DailyWorkSummaries.Remove(existing);
+                        await db.SaveChangesAsync();
 
-            if (existing != null)
-            {
-                db.DailyWorkSummaries.Remove(existing);
-                await db.SaveChangesAsync();
-            }
-            return true;
-        }
+                        // واکشی مشخصات کارمند هدف جهت ثبت دقیق در تاریخچه اعلانات سرور
+                        var emp = await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == employeeId);
+                        string coloredEmp = $"<span style='color: #0d6efd; font-weight: 900;'>«{emp?.FullName ?? "-"}»</span>";
+                        string coloredAdmin = $"<span style='color: #dc3545; font-weight: 900;'>«{actorAdmin.Username}»</span>";
 
-        // ادغام چندین ورود و خروج یک روز به یک تردد واحد (از اولین ورود تا آخرین خروج)
-        public async Task<bool> MergeDayAttendancesIntoSingleAsync(
-            int employeeId,
-            DateTime workDate,
-            int? adminId)
-        {
-            using var scope = _scopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                        // ثبت رویداد بازنشانی در جدول تاریخچه اعلانات مدیریتی
+                        await LogNotificationAsync(
+                            category: "Timesheet",
+                            subCategory: "ManualDailyReset",
+                            messageKey: "PCal_Notif_MonthlyReset",
+                            args: new object[] { targetDate.ToString("yyyy-MM-dd"), coloredEmp, coloredAdmin },
+                            notificationType: "Info",
+                            actorAdmin: actorAdmin,
+                            targetEmployee: emp,
+                            eventDateTime: targetDate
+                        );
+                    }
 
-            var targetDate = workDate.Date;
-            var dayLogs = await db.Attendances
-                .Where(a => a.EmployeeId == employeeId && a.ClockInTime.HasValue && a.ClockInTime.Value.Date == targetDate)
-                .OrderBy(a => a.ClockInTime)
-                .ToListAsync();
+                    return true;
+                },
+                sourceLocation: "PersonnelService.ResetManualDailyOverrideAsync");
 
-            if (dayLogs.Count <= 1) return false;
-
-            DateTime earliestIn = dayLogs.First().ClockInTime!.Value;
-            DateTime? latestOut = dayLogs
-                .Where(l => l.ClockOutTime.HasValue)
-                .OrderByDescending(l => l.ClockOutTime)
-                .Select(l => l.ClockOutTime)
-                .FirstOrDefault();
-
-            var primaryLog = dayLogs.First();
-            primaryLog.ClockInTime = earliestIn;
-            primaryLog.ClockOutTime = latestOut;
-            primaryLog.LastModifiedByAdminId = adminId;
-            db.Attendances.Update(primaryLog);
-
-            var extraLogs = dayLogs.Skip(1).ToList();
-            db.Attendances.RemoveRange(extraLogs);
-
-            await db.SaveChangesAsync();
-            return true;
+            // بازگرداندن نتیجه نهایی تنها در صورت تایید سطح دسترسی و موفقیت عملیات
+            return authorized && success;
         }
 
         // واکشی تاریخ اولین تردد ثبت‌شده کارمند جهت کنترل اعتبار تاریخ شروع به کار
         public async Task<DateTime?> GetEarliestAttendanceDateAsync(int employeeId)
         {
+            // ایجاد اسکوپ مستقل دیتابیس جهت خواندن قدیمی‌ترین تاریخ حضور کارمند
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
@@ -1013,9 +1130,11 @@ namespace sqlite_web.Services
                 .Select(a => (DateTime?)a.ClockInTime!.Value.Date)
                 .FirstOrDefaultAsync();
         }
-        // واکشی تاریخ آخرین تردد ثبت‌شده کارمند (نزدیک‌ترین حضور به امروز) جهت باز کردن پیش‌فرض ماهنامه روی آن ماه
+
+        // واکشی تاریخ آخرین تردد ثبت‌شده کارمند جهت باز کردن پیش‌فرض ماهنامه روی آن ماه
         public async Task<DateTime?> GetLatestAttendanceDateAsync(int employeeId)
         {
+            // ایجاد اسکوپ مستقل دیتابیس جهت خواندن جدیدترین تاریخ حضور کارمند
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
@@ -1024,6 +1143,83 @@ namespace sqlite_web.Services
                 .OrderByDescending(a => a.ClockInTime)
                 .Select(a => (DateTime?)a.ClockInTime!.Value.Date)
                 .FirstOrDefaultAsync();
+        }
+
+        // ادغام انتخابی ترددهای تیک‌خورده توسط ادمین به یک تردد واحد همراه با بررسی سطح دسترسی، Audit Log و ثبت اعلان
+        public async Task<bool> MergeSelectedAttendancesAsync(
+            List<int> selectedLogIds,
+            DateTime finalInTime,
+            DateTime finalOutTime,
+            int? adminId)
+        {
+            // اعتبارسنجی اولیه ورودی‌ها: انتخاب حداقل ۲ تردد و منطقی بودن بازه ساعت ورود و خروج
+            if (selectedLogIds == null || selectedLogIds.Count < 2 || finalOutTime < finalInTime)
+                return false;
+
+            // اجرای ایمن عملیات در اسکوپ ایزوله دیتابیس با راستی‌آزمایی مجوز ویرایش در کلاس پایه
+            var (authorized, success) = await ExecuteAuthorizedAsync(
+                adminId,
+                AdminPermissionType.EditEmployee,
+                async (db, actorAdmin) =>
+                {
+                    // واکشی رکوردهای تردد تیک‌خورده توسط ادمین به ترتیب زمانی ساعت ورود
+                    var targetLogs = await db.Attendances
+                        .Where(a => selectedLogIds.Contains(a.Id))
+                        .OrderBy(a => a.ClockInTime)
+                        .ToListAsync();
+
+                    // اطمینان از وجود حداقل ۲ رکورد معتبر در دیتابیس برای ادغام
+                    if (targetLogs.Count < 2) return false;
+
+                    // انتخاب اولین رکورد به عنوان رکورد مرجع جهت حفظ تاریخچه تغییرات
+                    var primaryLog = targetLogs.First();
+
+                    // ثبت رویداد ادغام در جدول تاریخچه ویرایش‌های تردد (Audit Log) با هویت واقعی ادمین آنلاین
+                    db.AttendanceEditLogs.Add(new AttendanceEditLog
+                    {
+                        AttendanceId = primaryLog.Id,
+                        AdminId = actorAdmin.Id,
+                        AdminUsername = actorAdmin.Username,
+                        EditDate = DateTime.Now,
+                        OldClockInTime = primaryLog.ClockInTime,
+                        OldClockOutTime = primaryLog.ClockOutTime,
+                        NewClockInTime = finalInTime,
+                        NewClockOutTime = finalOutTime,
+                        Reason = $"Merged {targetLogs.Count} attendance records"
+                    });
+
+                    // به‌روزرسانی رکورد مرجع با ساعت‌های نهایی و حذف رکوردهای تکراری تیک‌خورده
+                    primaryLog.ClockInTime = finalInTime;
+                    primaryLog.ClockOutTime = finalOutTime;
+                    primaryLog.LastModifiedByAdminId = actorAdmin.Id;
+                    db.Attendances.Update(primaryLog);
+
+                    db.Attendances.RemoveRange(targetLogs.Skip(1));
+                    await db.SaveChangesAsync();
+
+                    // واکشی مشخصات کارمند مربوطه جهت ثبت اعلان چندزبانه در تاریخچه اعلانات سرور
+                    var emp = await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == primaryLog.EmployeeId);
+                    string coloredEmp = $"<span style='color: #0d6efd; font-weight: 900;'>«{emp?.FullName ?? "-"}»</span>";
+                    string coloredAdmin = $"<span style='color: #dc3545; font-weight: 900;'>«{actorAdmin.Username}»</span>";
+
+                    // ثبت رویداد ادغام ترددها در تاریخچه اعلانات مدیریتی
+                    await LogNotificationAsync(
+                        category: "Attendance",
+                        subCategory: "AttendanceMerged",
+                        messageKey: "PCal_Notif_AttendanceMerged",
+                        args: new object[] { targetLogs.Count, coloredEmp, finalInTime.ToString("yyyy-MM-dd"), coloredAdmin },
+                        notificationType: "Warning",
+                        actorAdmin: actorAdmin,
+                        targetEmployee: emp,
+                        eventDateTime: finalInTime
+                    );
+
+                    return true;
+                },
+                sourceLocation: "PersonnelService.MergeSelectedAttendancesAsync");
+
+            // بازگرداندن نتیجه نهایی تنها در صورت تایید مجوز امنیتی و موفقیت کامل عملیات
+            return authorized && success;
         }
 
     }

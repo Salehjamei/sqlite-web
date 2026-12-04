@@ -88,42 +88,53 @@
         @* نمایش ۵ کارت خلاصه کارکرد ماهانه در بالای جدول *@
         @if (CurrentSheet != null)
         {
-            <div class="row g-2 mb-3">
+            @* ردیف فشرده ۵ کارت خلاصه کارکرد ماهانه جهت بهینه‌سازی ارتفاع صفحه و حذف اسکرول بیرونی *@
+            <div class="row g-1 g-md-2 mb-2">
+                @* کارت اول: مجموع ساعات موظفی تاییدشده در ماه *@
                 <div class="col-md col-6">
-                    <div class="p-2 border rounded bg-white text-center shadow-sm" style="border-left: 4px solid #0d6efd !important;">
-                        <div class="text-muted fw-bold" style="font-size: 10px;">@CalendarManager.Translate("PCal_AdminPanel_RegularLabel")</div>
-                        <div class="badge bg-primary font-monospace mt-1" style="font-size: 12px;">@CurrentSheet.TotalRegularHours</div>
+                    <div class="p-1.5 border rounded bg-white text-center shadow-sm d-flex flex-wrap align-items-center justify-content-center gap-1" style="border-left: 4px solid #0d6efd !important;">
+                        <span class="text-muted fw-bold" style="font-size: 10px;">@CalendarManager.Translate("PCal_AdminPanel_RegularLabel")</span>
+                        <span class="badge bg-primary font-monospace" style="font-size: 11px;">@CurrentSheet.TotalRegularHours</span>
                     </div>
                 </div>
+
+                @* کارت دوم: تعداد روزهای حضور مفید از کل روزهای غیرتعطیل ماه *@
                 <div class="col-md col-6">
-                    <div class="p-2 border rounded bg-white text-center shadow-sm" style="border-left: 4px solid #198754 !important;">
-                        <div class="text-muted fw-bold" style="font-size: 10px;">@CalendarManager.Translate("PCal_AdminPanel_FullDaysLabel"):</div>
-                        <div class="badge bg-success font-monospace mt-1" style="font-size: 12px;">@CurrentSheet.WorkedDaysCount / @CurrentSheet.ExpectedWorkingDaysCount</div>
+                    <div class="p-1.5 border rounded bg-white text-center shadow-sm d-flex flex-wrap align-items-center justify-content-center gap-1" style="border-left: 4px solid #198754 !important;">
+                        <span class="text-muted fw-bold" style="font-size: 10px;">@CalendarManager.Translate("PCal_AdminPanel_FullDaysLabel"):</span>
+                        <span class="badge bg-success font-monospace" style="font-size: 11px;">@CurrentSheet.WorkedDaysCount / @CurrentSheet.ExpectedWorkingDaysCount</span>
                     </div>
                 </div>
+
+                @* کارت سوم: مجموع ساعات اضافه کاری نهایی ماه *@
                 <div class="col-md col-6">
-                    <div class="p-2 border rounded bg-white text-center shadow-sm" style="border-left: 4px solid #ffc107 !important;">
-                        <div class="text-muted fw-bold" style="font-size: 10px;">@CalendarManager.Translate("PCal_AdminPanel_OvertimeLabel")</div>
-                        <div class="badge bg-warning text-dark font-monospace mt-1" style="font-size: 12px;">@CurrentSheet.TotalOvertimeHours</div>
+                    <div class="p-1.5 border rounded bg-white text-center shadow-sm d-flex flex-wrap align-items-center justify-content-center gap-1" style="border-left: 4px solid #ffc107 !important;">
+                        <span class="text-muted fw-bold" style="font-size: 10px;">@CalendarManager.Translate("PCal_AdminPanel_OvertimeLabel")</span>
+                        <span class="badge bg-warning text-dark font-monospace" style="font-size: 11px;">@CurrentSheet.TotalOvertimeHours</span>
                     </div>
                 </div>
+
+                @* کارت چهارم: مجموع کسورات دیرکرد و مرخصی بدون حقوق ماه *@
                 <div class="col-md col-6">
-                    <div class="p-2 border rounded bg-white text-center shadow-sm" style="border-left: 4px solid #dc3545 !important;">
-                        <div class="text-muted fw-bold" style="font-size: 10px;">@CalendarManager.Translate("PCal_Monthly_LatePenaltyLabel")</div>
-                        <div class="badge bg-danger font-monospace mt-1" style="font-size: 12px;">@CurrentSheet.TotalLatePenaltyHours</div>
+                    <div class="p-1.5 border rounded bg-white text-center shadow-sm d-flex flex-wrap align-items-center justify-content-center gap-1" style="border-left: 4px solid #dc3545 !important;">
+                        <span class="text-muted fw-bold" style="font-size: 10px;">@CalendarManager.Translate("PCal_Monthly_LatePenaltyLabel")</span>
+                        <span class="badge bg-danger font-monospace" style="font-size: 11px;">@CurrentSheet.TotalLatePenaltyHours</span>
                     </div>
                 </div>
+
+                @* کارت پنجم: جمع کل کارکرد نهایی ماه (مجموع ساعات موظفی و اضافه کاری) *@
                 <div class="col-md col-12">
-                    <div class="p-2 border rounded bg-white text-center shadow-sm" style="border-left: 4px solid #212529 !important;">
-                        <div class="text-muted fw-bold" style="font-size: 10px;">@CalendarManager.Translate("PCal_AdminPanel_TotalCombinedLabel"):</div>
-                        <div class="badge bg-dark text-warning font-monospace mt-1" style="font-size: 12px;">@CurrentSheet.TotalCombinedHours</div>
+                    <div class="p-1.5 border rounded bg-white text-center shadow-sm d-flex flex-wrap align-items-center justify-content-center gap-1" style="border-left: 4px solid #212529 !important;">
+                        <span class="text-muted fw-bold" style="font-size: 10px;">@CalendarManager.Translate("PCal_AdminPanel_TotalCombinedLabel"):</span>
+                        <span class="badge bg-dark text-warning font-monospace" style="font-size: 11px;">@CurrentSheet.TotalCombinedHours</span>
                     </div>
                 </div>
             </div>
-            @* جدول جامع روزهای ماه از روز اول تا آخرین روز ماه با رنگ‌بندی وضعیت‌ها *@
-            <div class="table-responsive">
+
+            @* جدول جامع روزهای ماه با اسکرول داخلی اختصاصی و هدر ثابت *@
+            <div class="table-responsive monthly-table-scroll-container">
                 <table class="table table-bordered text-center align-middle table-sm m-0 bg-white">
-                    <thead class="table-dark text-white">
+                    <thead class="table-dark text-white sticky-top" style="z-index: 5;">
                         <tr style="font-size: 11px;">
                             <th>@CalendarManager.Translate("PCal_AdminPanel_ThDate")</th>
                             <th>@CalendarManager.Translate("PCal_Monthly_LogsCountLabel")</th>
@@ -225,19 +236,27 @@
                                 </td>
                             </tr>
 
-                            @* ردیف بازشونده برای مشاهده، ویرایش سریع یا ادغام ترددهای متعدد همان روز *@
+                            @* ردیف بازشونده برای مشاهده، تیک زدن انتخابی، ویرایش دستی ساعت ادغام و ثبت نهایی *@
                             @if (ExpandedLogsDate.HasValue && ExpandedLogsDate.Value.Date == d.Date.Date && d.DayAttendances.Any())
                             {
                                 <tr>
                                     <td colspan="7" class="p-2 bg-light">
                                         <div class="sub-logs-box">
-                                            @if (canEditPerm && d.DayAttendances.Count > 1)
+
+                                            @* کادر پیش‌نمایش و ویرایش دستی ساعت ادغام هنگام تیک زدن حداقل ۲ تردد توسط ادمین *@
+                                            @if (canEditPerm && SelectedMergeLogIds.Count(id => d.DayAttendances.Any(x => x.Id == id)) >= 2)
                                             {
-                                                <div class="mb-2 text-center">
-                                                    <button type="button" class="btn btn-xs btn-warning text-dark fw-bold px-3 py-1"
-                                                            style="font-size: 10.5px;"
-                                                            @onclick="() => MergeDayLogsAsync(d.Date)">
-                                                        🔗 @CalendarManager.Translate("PCal_Monthly_MergeLogsBtn")
+                                                <div class="p-2 mb-2 border border-warning rounded bg-warning bg-opacity-10 d-flex flex-wrap justify-content-center align-items-center gap-2" style="font-size: 11px;">
+                                                    <span class="fw-bold text-dark">🔗 @CalendarManager.Translate("PCal_Monthly_MergeLogsBtn"):</span>
+                                                    <div class="d-flex align-items-center gap-1 font-monospace">
+                                                        <span>@CalendarManager.Translate("PCal_AdminPanel_LabelClockIn")</span>
+                                                        <input type="text" class="form-control form-control-sm text-center fw-bold p-0" style="width: 65px; height: 25px;" @bind="MergePreviewInTime" />
+                                                        <span>@CalendarManager.Translate("PCal_AdminPanel_LabelClockOut")</span>
+                                                        <input type="text" class="form-control form-control-sm text-center fw-bold p-0" style="width: 65px; height: 25px;" @bind="MergePreviewOutTime" />
+                                                    </div>
+                                                    <button type="button" class="btn btn-xs btn-dark text-warning fw-bold px-3 py-1"
+                                                            @onclick="() => ConfirmSelectiveMergeAsync(d.Date)">
+                                                        ✓ @CalendarManager.Translate("SaveBtn")
                                                     </button>
                                                 </div>
                                             }
@@ -245,6 +264,16 @@
                                             @foreach (var log in d.DayAttendances)
                                             {
                                                 <div class="d-flex flex-wrap justify-content-center align-items-center gap-2 py-1 border-bottom small font-monospace" style="font-size: 11px;">
+                                                    @* چک‌باکس انتخاب تردد توسط ادمین برای ادغام دستی *@
+                                                    @if (canEditPerm && d.DayAttendances.Count > 1 && log.ClockOutTime.HasValue)
+                                                    {
+                                                        <input type="checkbox"
+                                                               class="form-check-input m-0"
+                                                               style="cursor: pointer;"
+                                                               checked="@SelectedMergeLogIds.Contains(log.Id)"
+                                                               @onchange="(e) => ToggleMergeLogSelection(log, d.DayAttendances, e.Value)" />
+                                                    }
+
                                                     @if (EditingSubLogId == log.Id)
                                                     {
                                                         <input type="text" class="form-control form-control-sm text-center p-0" style="width: 65px; height: 24px;" @bind="EditSubLogIn" />
@@ -269,6 +298,7 @@
                                     </td>
                                 </tr>
                             }
+
                         }
 
                     </tbody>

@@ -182,12 +182,18 @@
                                 }
                                 @cleanPhone
                             </td>
-
-                            @* ستون پنجم: دکمه باز کردن پنجره کارنامه و گزارش ساعات کاری *@
+                            @* ستون پنجم: دکمه‌های باز کردن پنجره کارنامه و ورود مستقیم به ماهنامه جامع کارمند *@
                             <td style="padding: 4px 2px;">
-                                <button type="button" class="btn btn-xs btn-outline-dark fw-bold px-2" style="font-size: 11px; padding: 3px 6px;" @onclick="() => OpenReportModal(emp)">
-                                    @CalendarManager.Translate("BtnReportView")
-                                </button>
+                                <div class="d-flex justify-content-center align-items-center gap-1">
+                                    <button type="button" class="btn btn-xs btn-outline-dark fw-bold px-2" style="font-size: 11px; padding: 3px 6px;" @onclick="() => OpenReportModal(emp)">
+                                        @CalendarManager.Translate("BtnReportView")
+                                    </button>
+                                    <button type="button" class="btn btn-xs btn-outline-success fw-bold px-2" style="font-size: 11px; padding: 3px 6px;"
+                                            title="@CalendarManager.Translate("PCal_Monthly_NavBtn")"
+                                            @onclick="() => OpenEmployeeMonthlyReport(emp.Id)">
+                                        📊
+                                    </button>
+                                </div>
                             </td>
 
                             @* ستون ششم: دکمه ثبت ورود یا خروج سریع توسط ادمین (فقط در دسکتاپ و دارای گارد سطح دسترسی) *@
@@ -326,17 +332,22 @@
                                 </div>
                             </div>
                         </div>
+                        @* ردیف دکمه‌های ورود مستقیم به ماهنامه کارمند و ثبت دستی تردد *@
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <button type="button" class="btn btn-sm btn-success fw-bold px-3"
+                                    style="font-size: 11px; padding: 4px 10px; border-radius: 4px;"
+                                    @onclick="() => OpenEmployeeMonthlyReport(selectedEmployee.Id)">
+                                📊 @CalendarManager.Translate("PCal_Monthly_NavBtn")
+                            </button>
 
-
-                        @* دکمه باز کردن مودال ثبت دستی تردد *@
-                        @if (canEditPerm)
-                        {
-                            <div class="mb-2" style="text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "left" : "right");">
+                            @if (canEditPerm)
+                            {
                                 <button type="button" class="btn btn-sm btn-outline-primary fw-bold px-3 btn-report-modal-add" @onclick="OpenManualAddModal" style="font-size: 11px; padding: 4px 10px; border-radius: 4px;">
                                     @CalendarManager.Translate("PCal_AdminPanel_AddManualBtn")
                                 </button>
-                            </div>
-                        }
+                            }
+                        </div>
+
 
                         @* جدول لیست جزئیات ترددهای ثبت شده *@
                         <div class="table-responsive" style="max-height: 50vh; overflow-y: auto;">
