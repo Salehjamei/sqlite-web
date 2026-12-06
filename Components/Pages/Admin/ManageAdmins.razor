@@ -65,9 +65,36 @@
         <div class="row m-0" style="padding-left: 4px; padding-right: 4px;">
             <div class="col-md-12 mb-4 p-0">
                 <div class="card shadow-sm border-0" style="border-radius: 8px; overflow: visible;">
-                    <div class="table-responsive" style="border: none !important; overflow-x: auto; position: relative; direction: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "rtl" : "ltr");">
+                    <div class="table-responsive admin-table-scroll-box" style="border: none !important; overflow-x: auto; position: relative; direction: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "rtl" : "ltr");">
+                        @* نوار انتخاب نوع مرتب‌سازی (حروف الفبا / تاریخ ثبت‌نام + صعودی/نزولی) و نمایش همه *@
+                        <div class="bg-light border rounded p-2 mb-2 mx-1 d-flex flex-wrap justify-content-end align-items-center gap-1"
+                             style="direction: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "rtl" : "ltr");">
+                            <select class="form-select form-select-sm fw-bold"
+                                    style="font-size: 11px; max-width: 190px;"
+                                    value="@AdminSortBy"
+                                    @onchange='(e) => { AdminSortBy = e.Value?.ToString() ?? "Name"; AdminCurrentPage = 1; }'>
+                                <option value="Name">🔤 @CalendarManager.Translate("PCal_Sort_Alphabetical")</option>
+                                <option value="Date">📅 @CalendarManager.Translate("PCal_Sort_ByDate")</option>
+                            </select>
+
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-dark fw-bold px-2"
+                                    style="font-size: 11px; height: 29px;"
+                                    @onclick="() => { AdminSortAscending = !AdminSortAscending; AdminCurrentPage = 1; }">
+                                @(AdminSortAscending ? "⬆️" : "⬇️")
+                            </button>
+
+                            <button type="button"
+                                    class="btn btn-sm @(AdminShowAll ? "btn-dark text-warning" : "btn-outline-secondary") fw-bold px-2"
+                                    style="font-size: 10.5px; height: 29px; white-space: nowrap;"
+                                    @onclick="() => { AdminShowAll = !AdminShowAll; AdminCurrentPage = 1; }">
+                                @(AdminShowAll ? "✓ " : "")@CalendarManager.Translate("PCal_Table_ShowAllBtn")
+                            </button>
+
+                        </div>
+
                         <table class="table table-bordered text-center align-middle m-0 table-sm" style="width: 100%; border-collapse: separate; background-color: #ffffff; text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left");">
-                            <thead class="table-light text-dark">
+                            <thead class="table-light text-dark sticky-top" style="z-index: 5;">
                                 <tr class="fw-bold" style="font-weight: bold !important; background-color: #f8f9fa;">
                                     <th style="text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left"); padding-@(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left"): 12px; font-size: 12px; font-weight: bold !important; width: 25%;">@CalendarManager.Translate("ThAdminUsername")</th>
                                     <th style="width: 100px; font-size: 12px; font-weight: bold !important;">@CalendarManager.Translate("ThAccessType")</th>
@@ -83,7 +110,7 @@
                             <tbody>
                                 @if (FilteredAdmins != null && FilteredAdmins.Any())
                                 {
-                                    @foreach (var admin in FilteredAdmins)
+                                    @foreach (var admin in PagedAdmins)
                                     {
                                         bool isOnline = AdminState.CurrentOnlineAdmin?.Id == admin.Id;
                                         bool hasActiveToken = !admin.IsTokenStopped && !string.IsNullOrEmpty(admin.CurrentToken);
@@ -244,6 +271,13 @@
                 </div>
             </div>
         </div>
+        @* صفحه بندی جدول *@
+        <TablePagination TotalItems="@(FilteredAdmins?.Count ?? 0)"
+                         PageSize="20"
+                         ShowAll="@AdminShowAll"
+                         CalendarManager="@CalendarManager"
+                         @bind-CurrentPage="AdminCurrentPage" />
+
         @* 🔒 ۳. مودال فرم ثبت و ویرایش مشخصات و سطوح دسترسی مدیران *@
         @if (showFormModal)
         {
@@ -253,7 +287,7 @@
             <div style="position: fixed !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important; width: 100% !important; height: 100vh !important; background-color: rgba(0, 0, 0, 0.6) !important; z-index: 2000 !important; display: flex !important; justify-content: center !important; align-items: center !important; padding: 15px !important;" @onclick="CloseFormModal">
 
                 @* بدنه سفید مودال همراه با اسکرول داخلی جهت نمایش مناسب در صفحه‌های کوچک *@
-                <div class="modal-animation-fade" style="background: #ffffff !important; border-radius: 8px !important; width: 100% !important; max-width: 460px !important; max-height: 92vh !important; overflow-y: auto !important; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3) !important; display: flex !important; flex-direction: column !important;" @onclick:stopPropagation>
+                <div class="modal-animation-fade theme-modal-box" style="border-radius: 8px !important; width: 100% !important; max-width: 460px !important; max-height: 92vh !important; overflow-y: auto !important; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3) !important; display: flex !important; flex-direction: column !important;" @onclick:stopPropagation>
 
                     @* هدر مودال ثبت یا ویرایش ادمین *@
                     <div class="bg-dark text-white d-flex justify-content-between align-items-center p-3 sticky-top" style="direction: @(isModalRtl ? "rtl" : "ltr");">
@@ -368,6 +402,8 @@
         @* 🔒 پایان بلاک سوپر ادمین *@
     }
 </div> @* پایان کانتینر ریشه کامپوننت *@
+
+
 @* فراخوانی ماژول هوشمند اعلان شیشه‌ای (ثبت خودکار اعلان‌های موفق و خطا در تاریخچه سوپر ادمین) *@
 <ToastNotification @bind-Show="showToast"
                    Items="@ActiveToastList"

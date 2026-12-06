@@ -111,6 +111,36 @@ namespace sqlite_web.Components.Pages
         // لیست فیلترشده پرسنل متصل به متد مشترک سرویس پرسنل (ترکیب دسته‌بندی سه‌سطحی و عبارت جستجو)
         protected IEnumerable<Employee> FilteredEmployees =>
             PersonnelSvc.FilterEmployees(employees, FilterMainCatId, FilterSub1CatId, FilterSub2CatId, SearchQuery);
+        // شماره صفحه فعلی جدول پرسنل در حالت صفحه‌بندی ۲۰ تایی
+        protected int EmpCurrentPage { get; set; } = 1;
+
+        // وضعیت نمایش یکجای تمام پرسنل بدون صفحه‌بندی (true = نمایش همه، false = نمایش ۲۰ تایی)
+        protected bool EmpShowAll { get; set; } = false;
+
+        // معیار مرتب‌سازی جدول پرسنل: "Name" (حروف الفبا) یا "Date" (تاریخ شروع به کار)
+        protected string EmpSortBy { get; set; } = "Name";
+
+        // جهت مرتب‌سازی جدول پرسنل: true برای صعودی و false برای نزولی
+        protected bool EmpSortAscending { get; set; } = true;
+
+        // تولید لیست نهایی پرسنل پس از اعمال مرتب‌سازی صعودی/نزولی و برش صفحه‌بندی ۲۰ تایی
+        protected IEnumerable<Employee> PagedEmployees
+        {
+            get
+            {
+                // دریافت لیست فیلترشده پرسنل یا کالکشن خالی در صورت null بودن
+                var baseQuery = FilteredEmployees ?? Enumerable.Empty<Employee>();
+
+                // مرتب‌سازی لیست بر اساس تاریخ شروع به کار یا حروف الفبا (صعودی یا نزولی)
+                IEnumerable<Employee> sorted = EmpSortBy == "Date"
+                    ? (EmpSortAscending ? baseQuery.OrderBy(e => e.HireDate) : baseQuery.OrderByDescending(e => e.HireDate))
+                    : (EmpSortAscending ? baseQuery.OrderBy(e => e.FullName) : baseQuery.OrderByDescending(e => e.FullName));
+
+                // بازگرداندن کل لیست در حالت نمایش همه، یا انتخاب ۲۰ رکورد مربوط به صفحه جاری
+                return EmpShowAll ? sorted : sorted.Skip((EmpCurrentPage - 1) * 20).Take(20);
+            }
+        }
+
         // تغییر فیلتر کتگوری اصلی جدول پرسنل، بازنشانی فرزندان و ذخیره دائمی در حافظه مرورگر
         protected async Task OnFilterMainCatChanged(ChangeEventArgs e)
         {

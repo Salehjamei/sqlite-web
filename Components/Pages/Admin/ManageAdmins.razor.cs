@@ -25,6 +25,35 @@ namespace sqlite_web.Components.Pages.Admin
         protected List<AdminUser> FilteredAdmins => string.IsNullOrWhiteSpace(SearchQuery)
             ? (AdminState.AdminList ?? new())
             : (AdminState.AdminList ?? new()).Where(a => a.Username != null && a.Username.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase)).ToList();
+        // شماره صفحه فعلی جدول مدیران سیستم در حالت صفحه‌بندی ۲۰ تایی
+        protected int AdminCurrentPage { get; set; } = 1;
+
+        // وضعیت نمایش یکجای تمام مدیران بدون صفحه‌بندی (true = نمایش همه، false = نمایش ۲۰ تایی)
+        protected bool AdminShowAll { get; set; } = false;
+
+        // معیار مرتب‌سازی جدول مدیران: "Name" (حروف الفبا) یا "Date" (تاریخ ثبت‌نام/ایجاد حساب)
+        protected string AdminSortBy { get; set; } = "Name";
+
+        // جهت مرتب‌سازی جدول مدیران: true برای صعودی و false برای نزولی
+        protected bool AdminSortAscending { get; set; } = true;
+
+        // تولید لیست نهایی مدیران سیستم پس از اعمال مرتب‌سازی صعودی/نزولی و برش صفحه‌بندی ۲۰ تایی
+        protected IEnumerable<AdminUser> PagedAdmins
+        {
+            get
+            {
+                // دریافت لیست فیلترشده مدیران سیستم یا کالکشن خالی در صورت null بودن
+                var baseQuery = FilteredAdmins ?? Enumerable.Empty<AdminUser>();
+
+                // مرتب‌سازی لیست بر اساس تاریخ ایجاد حساب یا حروف الفبا (صعودی یا نزولی)
+                IEnumerable<AdminUser> sorted = AdminSortBy == "Date"
+                    ? (AdminSortAscending ? baseQuery.OrderBy(a => a.CreatedAt) : baseQuery.OrderByDescending(a => a.CreatedAt))
+                    : (AdminSortAscending ? baseQuery.OrderBy(a => a.Username) : baseQuery.OrderByDescending(a => a.Username));
+
+                // بازگرداندن کل لیست در حالت نمایش همه، یا انتخاب ۲۰ رکورد مربوط به صفحه جاری
+                return AdminShowAll ? sorted : sorted.Skip((AdminCurrentPage - 1) * 20).Take(20);
+            }
+        }
 
         // متغیر کنترل شناسه منوی آبشاری فعال موبایل بدون بسته‌شدن خودکار
         protected int? ActiveMobileDropdownId { get; set; } = null;

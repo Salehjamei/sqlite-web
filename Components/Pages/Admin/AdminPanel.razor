@@ -16,6 +16,8 @@
     }
     else if (AdminState.IsChecked && AdminState.IsAuthorized)
     {
+
+      
         @* فراخوانی ماژول هوشمند اعلان شیشه‌ای (بدون حذف خودکار و با ثبت در تاریخچه سوپر ادمین) *@
         <ToastNotification @bind-Show="showToast"
                            Items="@ActiveToastList"
@@ -79,12 +81,12 @@
                 </div>
             </div>
         </div>
-        @* نوار فیلتر درختی سه‌سطحی پرسنل متصل به سرویس مشترک پرسنل *@
-        @if (PersonnelSvc.GetMainCategories(allCategories).Any())
-        {
-            <div class="bg-light border rounded p-2 mb-2" style="direction: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "rtl" : "ltr");">
-                <div class="row g-1 g-md-2 align-items-center">
-                    <div class="col-md-4 col-6">
+        @* نوار فیلتر دسته‌بندی سه‌سطحی همراه با انتخاب نوع مرتب‌سازی (حروف الفبا / تاریخ شروع به کار) و نمایش همه *@
+        <div class="bg-light border rounded p-2 mb-2" style="direction: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "rtl" : "ltr");">
+            <div class="row g-1 g-md-2 align-items-center">
+                @if (PersonnelSvc.GetMainCategories(allCategories).Any())
+                {
+                    <div class="col-md-3 col-6">
                         <select class="form-select form-select-sm fw-bold" value="@FilterMainCatId" @onchange="OnFilterMainCatChanged" style="font-size: 11px;">
                             <option value="0">-- @CalendarManager.Translate("PCal_Loc_AllMainCats") --</option>
                             @foreach (var cat in PersonnelSvc.GetMainCategories(allCategories))
@@ -93,7 +95,7 @@
                             }
                         </select>
                     </div>
-                    <div class="col-md-4 col-6">
+                    <div class="col-md-3 col-6">
                         <select class="form-select form-select-sm fw-bold" value="@FilterSub1CatId" @onchange="OnFilterSub1CatChanged" disabled="@(FilterMainCatId == 0)" style="font-size: 11px;">
                             <option value="0">-- @CalendarManager.Translate("PCal_Loc_AllSub1Cats") --</option>
                             @foreach (var sub1 in PersonnelSvc.GetSub1Categories(allCategories, FilterMainCatId))
@@ -102,7 +104,7 @@
                             }
                         </select>
                     </div>
-                    <div class="col-md-4 col-12">
+                    <div class="col-md-2 col-12">
                         <select class="form-select form-select-sm fw-bold" @bind="FilterSub2CatId" disabled="@(FilterSub1CatId == 0)" style="font-size: 11px;">
                             <option value="0">-- @CalendarManager.Translate("PCal_Loc_AllSub2Cats") --</option>
                             @foreach (var sub2 in PersonnelSvc.GetSub2Categories(allCategories, FilterSub1CatId))
@@ -111,160 +113,193 @@
                             }
                         </select>
                     </div>
+                }
+
+                @* کنترل مرتب‌سازی (حروف الفبا / تاریخ شروع به کار + صعودی/نزولی) و دکمه نمایش همه *@
+                <div class="@(PersonnelSvc.GetMainCategories(allCategories).Any() ? "col-md-4 col-12" : "col-12") d-flex align-items-center justify-content-end gap-1">
+                    <select class="form-select form-select-sm fw-bold"
+                            style="font-size: 11px;"
+                            value="@EmpSortBy"
+                            @onchange='(e) => { EmpSortBy = e.Value?.ToString() ?? "Name"; EmpCurrentPage = 1; }'>
+                        <option value="Name">🔤 @CalendarManager.Translate("PCal_Sort_Alphabetical")</option>
+                        <option value="Date">📅 @CalendarManager.Translate("PCal_Sort_ByDate")</option>
+                    </select>
+
+                    <button type="button"
+                            class="btn btn-sm btn-outline-dark fw-bold px-2 flex-shrink-0"
+                            style="font-size: 11px; height: 29px;"
+                            @onclick="() => { EmpSortAscending = !EmpSortAscending; EmpCurrentPage = 1; }">
+                        @(EmpSortAscending ? "⬆️" : "⬇️")
+                    </button>
+
+                    <button type="button"
+                            class="btn btn-sm @(EmpShowAll ? "btn-dark text-warning" : "btn-outline-secondary") fw-bold px-2 flex-shrink-0"
+                            style="font-size: 10.5px; height: 29px; white-space: nowrap;"
+                            @onclick="() => { EmpShowAll = !EmpShowAll; EmpCurrentPage = 1; }">
+                        @(EmpShowAll ? "✓ " : "")@CalendarManager.Translate("PCal_Table_ShowAllBtn")
+                    </button>
+
                 </div>
             </div>
-        }
+        </div>
+
 
         @* جدول اصلی لیست و پرونده پرسنل *@
-        <table class="table table-bordered text-center align-middle m-0 table-sm" style="width: 100%; border-collapse: separate; background-color: #ffffff; direction: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "rtl" : "ltr");">
-            <thead class="table-light text-dark">
-                <tr class="fw-bold" style="font-weight: bold !important; background-color: #f8f9fa;">
-                    <th style="width: 55px; font-size: 12px; padding: 8px 2px; font-weight: bold !important;">@CalendarManager.Translate("ThPhoto")</th>
-                    <th style="text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left"); padding-right: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "12px" : "0"); padding-left: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "0" : "12px"); font-size: 12px; font-weight: bold !important; width: 25%;">@CalendarManager.Translate("ThName")</th>
-                    <th class="d-none d-md-table-cell" style="width: 110px; font-size: 12px; font-weight: bold !important;">@CalendarManager.Translate("ThCode")</th>
-                    <th class="d-none d-md-table-cell" style="width: 120px; font-size: 12px; font-weight: bold !important;">@CalendarManager.Translate("ThPhone")</th>
-                    <th style="width: 105px; font-size: 12px; font-weight: bold !important;">@CalendarManager.Translate("ThReport")</th>
-                    <th class="d-none d-md-table-cell" style="width: 125px; font-size: 12px; font-weight: bold !important;">@CalendarManager.Translate("ThQuickAtt")</th>
-                    <th class="d-none d-md-table-cell" style="width: 95px; font-size: 12px; font-weight: bold !important;">@CalendarManager.Translate("ThActions")</th>
-                    <th class="d-md-none" style="width: 85px; font-size: 12px; padding: 8px 2px; font-weight: bold !important;">@CalendarManager.Translate("ThActions")</th>
-                </tr>
-            </thead>
-            <tbody>
-                @* بررسی وجود رکورد در لیست فیلتر شده کارمندان *@
-                @if (FilteredEmployees != null && FilteredEmployees.Any())
-                {
-                    @foreach (var emp in FilteredEmployees)
+        @* جدول اصلی لیست و پرونده پرسنل با اسکرول داخلی و هدر ثابت *@
+        <div class="table-responsive admin-table-scroll-box">
+            <table class="table table-bordered text-center align-middle m-0 table-sm" style="width: 100%; border-collapse: separate; background-color: #ffffff; direction: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "rtl" : "ltr");">
+                <thead class="table-light text-dark sticky-top" style="z-index: 5;">
+                    <tr class="fw-bold" style="font-weight: bold !important; background-color: #f8f9fa;">
+                        <th style="width: 55px; font-size: 12px; padding: 8px 2px; font-weight: bold !important;">@CalendarManager.Translate("ThPhoto")</th>
+                        <th style="text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left"); padding-right: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "12px" : "0"); padding-left: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "0" : "12px"); font-size: 12px; font-weight: bold !important; width: 25%;">@CalendarManager.Translate("ThName")</th>
+                        <th class="d-none d-md-table-cell" style="width: 110px; font-size: 12px; font-weight: bold !important;">@CalendarManager.Translate("ThCode")</th>
+                        <th class="d-none d-md-table-cell" style="width: 120px; font-size: 12px; font-weight: bold !important;">@CalendarManager.Translate("ThPhone")</th>
+                        <th style="width: 105px; font-size: 12px; font-weight: bold !important;">@CalendarManager.Translate("ThReport")</th>
+                        <th class="d-none d-md-table-cell" style="width: 125px; font-size: 12px; font-weight: bold !important;">@CalendarManager.Translate("ThQuickAtt")</th>
+                        <th class="d-none d-md-table-cell" style="width: 95px; font-size: 12px; font-weight: bold !important;">@CalendarManager.Translate("ThActions")</th>
+                        <th class="d-md-none" style="width: 85px; font-size: 12px; padding: 8px 2px; font-weight: bold !important;">@CalendarManager.Translate("ThActions")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @* بررسی وجود رکورد در لیست فیلتر شده کارمندان *@
+                    @if (FilteredEmployees != null && FilteredEmployees.Any())
                     {
-                        @* واکشی آخرین رکورد تردد ثبت شده برای تشخیص وضعیت حضور یا غیبت فعلی کارمند *@
-                        var lastRec = allAttendances.Where(a => a.EmployeeId == emp.Id).OrderBy(a => a.ClockInTime).LastOrDefault();
-                        bool isPresent = lastRec != null && lastRec.ClockOutTime == null;
+                        @foreach (var emp in PagedEmployees)
+                        {
+                            @* واکشی آخرین رکورد تردد ثبت شده برای تشخیص وضعیت حضور یا غیبت فعلی کارمند *@
+                            var lastRec = allAttendances.Where(a => a.EmployeeId == emp.Id).OrderBy(a => a.ClockInTime).LastOrDefault();
+                            bool isPresent = lastRec != null && lastRec.ClockOutTime == null;
 
-                        <tr>
-                            @* ستون اول: نمایش تصویر پروفایل مربع‌شکل کارمند با قابلیت باز کردن پروفایل با کلیک *@
-                            <td style="padding: 4px 2px; text-align: center; cursor: pointer;" @onclick="() => OpenEmployeeProfileModal(emp.Id)">
-                                @if (!string.IsNullOrEmpty(emp.ImagePath))
-                                {
-                                    <img src="@emp.ImagePath" class="border shadow-sm" style="width: 34px; height: 34px; object-fit: cover; border-radius: 7px;" />
-                                }
-                                else
-                                {
-                                    <div class="border bg-light d-inline-flex align-items-center justify-content-center text-muted fw-bold" style="width: 34px; height: 34px; border-radius: 7px; font-size: 13px;">👤</div>
-                                }
-                            </td>
+                            <tr>
+                                @* ستون اول: نمایش تصویر پروفایل مربع‌شکل کارمند با قابلیت باز کردن پروفایل با کلیک *@
+                                <td style="padding: 4px 2px; text-align: center; cursor: pointer;" @onclick="() => OpenEmployeeProfileModal(emp.Id)">
+                                    @if (!string.IsNullOrEmpty(emp.ImagePath))
+                                    {
+                                        <img src="@emp.ImagePath" class="border shadow-sm" style="width: 34px; height: 34px; object-fit: cover; border-radius: 7px;" />
+                                    }
+                                    else
+                                    {
+                                        <div class="border bg-light d-inline-flex align-items-center justify-content-center text-muted fw-bold" style="width: 34px; height: 34px; border-radius: 7px; font-size: 13px;">👤</div>
+                                    }
+                                </td>
 
-                            @* ستون دوم: نمایش نام کارمند با قابلیت کلیک جهت باز کردن پرونده پروفایل *@
-                            <td style="text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left"); padding-right: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "12px" : "0"); padding-left: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "0" : "12px"); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                                <strong style="color: #0d6efd; cursor: pointer; text-decoration: underline;" @onclick="() => OpenEmployeeProfileModal(emp.Id)">
-                                    @(emp.FullName?.Length > 40 ? emp.FullName.Substring(0, 37) + "..." : emp.FullName)
-                                </strong>
-                                <div class="text-muted" style="font-size: 10px;">
-                                    @PersonnelSvc.FormatEmployeeCategoryPath(emp)
-                                </div>
-                                @if (emp.IsHiddenFromKiosk)
-                                {
-                                    <span class="badge bg-danger ms-1" style="font-size: 9.5px;">@CalendarManager.Translate("PCal_Emp_BadgeHiddenKiosk")</span>
-                                }
-                            </td>
-                            @* ستون سوم: نمایش کد ملی / شناسایی (فقط در حالت دسکتاپ) *@
-                            <td class="d-none d-md-table-cell text-dark" style="font-size: 12.5px; font-weight: bold; font-family: Tahoma, Arial !important;">
-                                @{
-                                    var pCode = emp.PersonnelCode ?? "-";
-                                    var cleanCode = pCode.Length > 20 ? pCode.Substring(0, 20) : pCode;
-                                }
-                                @cleanCode
-                            </td>
-
-                            @* ستون چهارم: نمایش شماره تماس کارمند (فقط در حالت دسکتاپ) *@
-                            <td class="d-none d-md-table-cell text-muted" style="font-size: 12px; font-family: Tahoma, Arial !important;">
-                                @{
-                                    var phone = emp.Phone ?? "-";
-                                    var cleanPhone = phone.Length > 15 ? phone.Substring(0, 15) : phone;
-                                }
-                                @cleanPhone
-                            </td>
-                            @* ستون پنجم: دکمه‌های باز کردن پنجره کارنامه و ورود مستقیم به ماهنامه جامع کارمند *@
-                            <td style="padding: 4px 2px;">
-                                <div class="d-flex justify-content-center align-items-center gap-1">
-                                    <button type="button" class="btn btn-xs btn-outline-dark fw-bold px-2" style="font-size: 11px; padding: 3px 6px;" @onclick="() => OpenReportModal(emp)">
-                                        @CalendarManager.Translate("BtnReportView")
-                                    </button>
-                                    <button type="button" class="btn btn-xs btn-outline-success fw-bold px-2" style="font-size: 11px; padding: 3px 6px;"
-                                            title="@CalendarManager.Translate("PCal_Monthly_NavBtn")"
-                                            @onclick="() => OpenEmployeeMonthlyReport(emp.Id)">
-                                        📊
-                                    </button>
-                                </div>
-                            </td>
-
-                            @* ستون ششم: دکمه ثبت ورود یا خروج سریع توسط ادمین (فقط در دسکتاپ و دارای گارد سطح دسترسی) *@
-                            <td class="d-none d-md-table-cell" style="padding: 4px 2px;">
-                                @if (isPresent)
-                                {
-                                    <button type="button" disabled="@(!canEditPerm)" class="btn btn-danger btn-sm fw-bold py-1 w-100" style="font-size: 11px; max-width: 110px; border-radius: 4px;" @onclick="() => StopAttendanceNow(lastRec!.Id)">@CalendarManager.Translate("BtnClockOut")</button>
-                                }
-                                else
-                                {
-                                    <button type="button" disabled="@(!canEditPerm)" class="btn btn-success btn-sm fw-bold py-1 w-100" style="font-size: 11px; max-width: 110px; border-radius: 4px;" @onclick="() => StartAttendanceNow(emp.Id)">@CalendarManager.Translate("BtnClockIn")</button>
-                                }
-                            </td>
-
-                            @* ستون هفتم: دکمه‌های ویرایش مشخصات و حذف پرونده پرسنلی (فقط در دسکتاپ) *@
-                            <td class="d-none d-md-table-cell" style="padding: 4px 2px;">
-                                <button type="button" class="btn btn-sm text-warning p-0 me-2" @onclick="() => StartEmpEdit(emp)" title="@CalendarManager.Translate("EditBBtn")">@CalendarManager.Translate("EditBBtn")</button>
-                                <button type="button" disabled="@(!canDeletePerm)" class="btn btn-sm @(canDeletePerm ? "text-danger" : "text-muted") p-0" @onclick="() => TriggerDeleteEmployee(emp.Id, emp.FullName)" title="@(canDeletePerm ? CalendarManager.Translate("DeleteBBtn") : CalendarManager.Translate("PCal_AdminPanel_NoPermissionTitle"))">@CalendarManager.Translate("DeleteBBtn")</button>
-                            </td>
-
-                            @* ستون هشتم: منوی آبشاری عملیات مخصوص نمایشگرهای موبایل *@
-                            <td class="d-md-none" style="padding: 4px 2px; position: relative;">
-                                <button type="button" class="btn btn-xs btn-outline-dark fw-bold" style="font-size: 10.5px; padding: 2px 6px;" @onclick="() => ToggleMobileMenuDropdown(emp.Id)" @onclick:stopPropagation>@CalendarManager.Translate("MenuBBtn")</button>
-
-                                @if (ActiveMobileDropdownId == emp.Id)
-                                {
-                                    <div style="position: absolute; top: 100%; @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "left: 0;" : "right: 0;"); background-color: #ffffff; border: 1px solid #dee2e6; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); z-index: 999999 !important; min-width: 150px; padding: 4px 0; text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left");" @onclick:stopPropagation>
-
-                                        @* گزینه ویرایش مشخصات کارمند *@
-                                        <button type="button" class="dropdown-item text-warning fw-bold small py-2 w-100 border-0 bg-transparent" style="text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left");" @onclick="() => StartEmpEdit(emp)">@CalendarManager.Translate("EditBBtn")</button>
-
-                                        @* گزینه‌های ثبت ورود یا خروج سریع در صورت داشتن مجوز ویرایش *@
-                                        @if (canEditPerm)
-                                        {
-                                            @if (isPresent)
-                                            {
-                                                <button type="button" class="dropdown-item text-danger fw-bold small py-2 w-100 border-0 bg-transparent" style="text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left");" @onclick="() => StopAttendanceNow(lastRec!.Id)">@CalendarManager.Translate("BtnClockOut")</button>
-                                            }
-                                            else
-                                            {
-                                                <button type="button" class="dropdown-item text-success fw-bold small py-2 w-100 border-0 bg-transparent" style="text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left");" @onclick="() => StartAttendanceNow(emp.Id)">@CalendarManager.Translate("BtnClockIn")</button>
-                                            }
-                                        }
-
-                                        @* گزینه حذف پرونده در صورت داشتن مجوز حذف *@
-                                        @if (canDeletePerm)
-                                        {
-                                            <div class="dropdown-divider m-1"></div>
-                                            <button type="button" class="dropdown-item text-danger fw-bold small py-2 w-100 border-0 bg-transparent" style="text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left");" @onclick="() => TriggerDeleteEmployee(emp.Id, emp.FullName)">@CalendarManager.Translate("DeleteBBtn")</button>
-                                        }
+                                @* ستون دوم: نمایش نام کارمند با قابلیت کلیک جهت باز کردن پرونده پروفایل *@
+                                <td style="text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left"); padding-right: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "12px" : "0"); padding-left: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "0" : "12px"); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                    <strong style="color: #0d6efd; cursor: pointer; text-decoration: underline;" @onclick="() => OpenEmployeeProfileModal(emp.Id)">
+                                        @(emp.FullName?.Length > 40 ? emp.FullName.Substring(0, 37) + "..." : emp.FullName)
+                                    </strong>
+                                    <div class="text-muted" style="font-size: 10px;">
+                                        @PersonnelSvc.FormatEmployeeCategoryPath(emp)
                                     </div>
-                                }
-                            </td>
-                        </tr>
+                                    @if (emp.IsHiddenFromKiosk)
+                                    {
+                                        <span class="badge bg-danger ms-1" style="font-size: 9.5px;">@CalendarManager.Translate("PCal_Emp_BadgeHiddenKiosk")</span>
+                                    }
+                                </td>
+                                @* ستون سوم: نمایش کد ملی / شناسایی (فقط در حالت دسکتاپ) *@
+                                <td class="d-none d-md-table-cell text-dark" style="font-size: 12.5px; font-weight: bold; font-family: Tahoma, Arial !important;">
+                                    @{
+                                        var pCode = emp.PersonnelCode ?? "-";
+                                        var cleanCode = pCode.Length > 20 ? pCode.Substring(0, 20) : pCode;
+                                    }
+                                    @cleanCode
+                                </td>
+
+                                @* ستون چهارم: نمایش شماره تماس کارمند (فقط در حالت دسکتاپ) *@
+                                <td class="d-none d-md-table-cell text-muted" style="font-size: 12px; font-family: Tahoma, Arial !important;">
+                                    @{
+                                        var phone = emp.Phone ?? "-";
+                                        var cleanPhone = phone.Length > 15 ? phone.Substring(0, 15) : phone;
+                                    }
+                                    @cleanPhone
+                                </td>
+                                @* ستون پنجم: دکمه‌های باز کردن پنجره کارنامه و ورود مستقیم به ماهنامه جامع کارمند *@
+                                <td style="padding: 4px 2px;">
+                                    <div class="d-flex justify-content-center align-items-center gap-1">
+                                        <button type="button" class="btn btn-xs btn-outline-dark fw-bold px-2" style="font-size: 11px; padding: 3px 6px;" @onclick="() => OpenReportModal(emp)">
+                                            @CalendarManager.Translate("BtnReportView")
+                                        </button>
+                                        <button type="button" class="btn btn-xs btn-outline-success fw-bold px-2" style="font-size: 11px; padding: 3px 6px;"
+                                                title="@CalendarManager.Translate("PCal_Monthly_NavBtn")"
+                                                @onclick="() => OpenEmployeeMonthlyReport(emp.Id)">
+                                            📊
+                                        </button>
+                                    </div>
+                                </td>
+
+                                @* ستون ششم: دکمه ثبت ورود یا خروج سریع توسط ادمین (فقط در دسکتاپ و دارای گارد سطح دسترسی) *@
+                                <td class="d-none d-md-table-cell" style="padding: 4px 2px;">
+                                    @if (isPresent)
+                                    {
+                                        <button type="button" disabled="@(!canEditPerm)" class="btn btn-danger btn-sm fw-bold py-1 w-100" style="font-size: 11px; max-width: 110px; border-radius: 4px;" @onclick="() => StopAttendanceNow(lastRec!.Id)">@CalendarManager.Translate("BtnClockOut")</button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" disabled="@(!canEditPerm)" class="btn btn-success btn-sm fw-bold py-1 w-100" style="font-size: 11px; max-width: 110px; border-radius: 4px;" @onclick="() => StartAttendanceNow(emp.Id)">@CalendarManager.Translate("BtnClockIn")</button>
+                                    }
+                                </td>
+
+                                @* ستون هفتم: دکمه‌های ویرایش مشخصات و حذف پرونده پرسنلی (فقط در دسکتاپ) *@
+                                <td class="d-none d-md-table-cell" style="padding: 4px 2px;">
+                                    <button type="button" class="btn btn-sm text-warning p-0 me-2" @onclick="() => StartEmpEdit(emp)" title="@CalendarManager.Translate("EditBBtn")">@CalendarManager.Translate("EditBBtn")</button>
+                                    <button type="button" disabled="@(!canDeletePerm)" class="btn btn-sm @(canDeletePerm ? "text-danger" : "text-muted") p-0" @onclick="() => TriggerDeleteEmployee(emp.Id, emp.FullName)" title="@(canDeletePerm ? CalendarManager.Translate("DeleteBBtn") : CalendarManager.Translate("PCal_AdminPanel_NoPermissionTitle"))">@CalendarManager.Translate("DeleteBBtn")</button>
+                                </td>
+
+                                @* ستون هشتم: منوی آبشاری عملیات مخصوص نمایشگرهای موبایل *@
+                                <td class="d-md-none" style="padding: 4px 2px; position: relative;">
+                                    <button type="button" class="btn btn-xs btn-outline-dark fw-bold" style="font-size: 10.5px; padding: 2px 6px;" @onclick="() => ToggleMobileMenuDropdown(emp.Id)" @onclick:stopPropagation>@CalendarManager.Translate("MenuBBtn")</button>
+
+                                    @if (ActiveMobileDropdownId == emp.Id)
+                                    {
+                                        <div style="position: absolute; top: 100%; @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "left: 0;" : "right: 0;"); background-color: #ffffff; border: 1px solid #dee2e6; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); z-index: 999999 !important; min-width: 150px; padding: 4px 0; text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left");" @onclick:stopPropagation>
+
+                                            @* گزینه ویرایش مشخصات کارمند *@
+                                            <button type="button" class="dropdown-item text-warning fw-bold small py-2 w-100 border-0 bg-transparent" style="text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left");" @onclick="() => StartEmpEdit(emp)">@CalendarManager.Translate("EditBBtn")</button>
+
+                                            @* گزینه‌های ثبت ورود یا خروج سریع در صورت داشتن مجوز ویرایش *@
+                                            @if (canEditPerm)
+                                            {
+                                                @if (isPresent)
+                                                {
+                                                    <button type="button" class="dropdown-item text-danger fw-bold small py-2 w-100 border-0 bg-transparent" style="text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left");" @onclick="() => StopAttendanceNow(lastRec!.Id)">@CalendarManager.Translate("BtnClockOut")</button>
+                                                }
+                                                else
+                                                {
+                                                    <button type="button" class="dropdown-item text-success fw-bold small py-2 w-100 border-0 bg-transparent" style="text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left");" @onclick="() => StartAttendanceNow(emp.Id)">@CalendarManager.Translate("BtnClockIn")</button>
+                                                }
+                                            }
+
+                                            @* گزینه حذف پرونده در صورت داشتن مجوز حذف *@
+                                            @if (canDeletePerm)
+                                            {
+                                                <div class="dropdown-divider m-1"></div>
+                                                <button type="button" class="dropdown-item text-danger fw-bold small py-2 w-100 border-0 bg-transparent" style="text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left");" @onclick="() => TriggerDeleteEmployee(emp.Id, emp.FullName)">@CalendarManager.Translate("DeleteBBtn")</button>
+                                            }
+                                        </div>
+                                    }
+                                </td>
+                            </tr>
+                        }
                     }
-                }
-                else
-                {
-                    @* نمایش پیام در صورت خالی بودن جدول یا عدم تطابق با عبارت جستجو *@
-                    <tr><td colspan="8" class="text-muted py-3" style="font-size: 12.5px;">@CalendarManager.Translate("PCal_AdminPanel_NoEmployeesFound")</td></tr>
-                }
-            </tbody>
-
-        </table>
-
+                    else
+                    {
+                        @* نمایش پیام در صورت خالی بودن جدول یا عدم تطابق با عبارت جستجو *@
+                        <tr><td colspan="8" class="text-muted py-3" style="font-size: 12.5px;">@CalendarManager.Translate("PCal_AdminPanel_NoEmployeesFound")</td></tr>
+                    }
+                </tbody>
+            </table>
+            <TablePagination TotalItems="@(FilteredEmployees?.Count() ?? 0)"
+                             PageSize="20"
+                             ShowAll="@EmpShowAll"
+                             CalendarManager="@CalendarManager"
+                             @bind-CurrentPage="EmpCurrentPage" />
+        </div>
         @* بخش پنجره بازشو (Modal) کارنامه تفکیکی و گزارشات ماهانه پرسنل *@
         @if (showModal && selectedEmployee != null)
         {
             <div style="position: fixed !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important; width: 100% !important; height: 100vh !important; background-color: rgba(0, 0, 0, 0.6) !important; z-index: 99999 !important; display: flex !important; justify-content: center !important; align-items: center !important; padding: 10px !important;" @onmousedown="CloseModal">
 
-                <div class="modal-animation-fade" style="background: #ffffff !important; border-radius: 8px !important; width: 100% !important; max-width: 850px !important; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3) !important; display: flex !important; flex-direction: column !important; overflow: hidden !important; max-height: 95vh !important;" @onclick:stopPropagation @onmousedown:stopPropagation>
+                <div class="modal-animation-fade theme-modal-box" style=" border-radius: 8px !important; width: 100% !important; max-width: 850px !important; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3) !important; display: flex !important; flex-direction: column !important; overflow: hidden !important; max-height: 95vh !important;" @onclick:stopPropagation @onmousedown:stopPropagation>
 
                     <div class="bg-dark text-white d-flex justify-content-between align-items-center p-3" style="direction: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "rtl" : "ltr");">
                         <h5 class="m-0" style="font-size: 14px; font-weight: bold;">
@@ -565,7 +600,7 @@
             int maxDaysInManualMonth = CalendarManager!.GetDaysInMonthDynamic(CalendarManager.ManualInYear, CalendarManager.ManualInMonth);
 
             <div style="position: fixed !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important; width: 100% !important; height: 100vh !important; background-color: rgba(0, 0, 0, 0.6) !important; z-index: 999999 !important; display: flex !important; justify-content: center !important; align-items: center !important; padding: 15px !important;" @onmousedown="CloseManualAddModal">
-                <div class="modal-animation-fade" style="background: #ffffff !important; border-radius: 8px !important; width: 100% !important; max-width: 430px !important; box-shadow: 0 12px 35px rgba(0, 0, 0, 0.3) !important; display: flex !important; flex-direction: column !important; overflow: hidden !important;" @onclick:stopPropagation @onmousedown:stopPropagation>
+                <div class="modal-animation-fade theme-modal-box" style=" border-radius: 8px !important; width: 100% !important; max-width: 430px !important; box-shadow: 0 12px 35px rgba(0, 0, 0, 0.3) !important; display: flex !important; flex-direction: column !important; overflow: hidden !important;" @onclick:stopPropagation @onmousedown:stopPropagation>
 
                     <div class="bg-secondary text-white d-flex justify-content-between align-items-center p-3" style="direction: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "rtl" : "ltr");">
                         <h6 class="m-0 fw-bold" style="font-size: 13.5px;">@(isAttEditMode ? CalendarManager.Translate("PCal_AdminPanel_ManualModalEditTitle") : CalendarManager.Translate("PCal_AdminPanel_ManualModalAddTitle"))</h6>
@@ -675,7 +710,7 @@
         @if (showEmpFormModal)
         {
             <div style="position: fixed !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important; width: 100% !important; height: 100vh !important; background-color: rgba(0, 0, 0, 0.6) !important; z-index: 2000 !important; display: flex !important; justify-content: center !important; align-items: center !important; padding: 15px !important;" @onmousedown="CloseEmpFormModal">
-                <div class="modal-animation-fade" style="background: #ffffff !important; border-radius: 8px !important; width: 100% !important; max-width: 460px !important; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3) !important; display: flex !important; flex-direction: column !important; overflow: hidden;" @onclick:stopPropagation @onmousedown:stopPropagation>
+                <div class="modal-animation-fade theme-modal-box" style="border-radius: 8px !important; width: 100% !important; max-width: 460px !important; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3) !important; display: flex !important; flex-direction: column !important; overflow: hidden;" @onclick:stopPropagation @onmousedown:stopPropagation>
 
                     <div class="bg-dark text-white d-flex justify-content-between align-items-center p-3" style="direction: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "rtl" : "ltr");">
                         <h5 class="m-0" style="font-size: 15px;">@(isEmpEditMode ? CalendarManager.Translate("EditBBtn") : CalendarManager.Translate("EmpFormAddTitle"))</h5>
@@ -826,7 +861,7 @@
         {
             <div style="position: fixed !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important; width: 100% !important; height: 100vh !important; background-color: rgba(0, 0, 0, 0.6) !important; z-index: 2005 !important; display: flex !important; justify-content: center !important; align-items: center !important; padding: 15px !important;" @onmousedown="() => { if (!showSpecialHolidaysModal) showSettingsModal = false; }">
 
-                <div class="modal-animation-fade" style="background: #ffffff !important; border-radius: 8px !important; width: 100% !important; max-width: 440px !important; box-shadow: 0 12px 35px rgba(0, 0, 0, 0.3) !important; display: flex !important; flex-direction: column !important; overflow: hidden;" @onclick:stopPropagation @onmousedown:stopPropagation>
+                <div class="modal-animation-fade theme-modal-box" style="border-radius: 8px !important; width: 100% !important; max-width: 440px !important; box-shadow: 0 12px 35px rgba(0, 0, 0, 0.3) !important; display: flex !important; flex-direction: column !important; overflow: hidden;" @onclick:stopPropagation @onmousedown:stopPropagation>
 
                     <div class="bg-dark text-white d-flex justify-content-between align-items-center p-3" style="direction: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "rtl" : "ltr");">
                         <h5 class="m-0" style="font-size: 14px; font-weight: bold;">@CalendarManager.Translate("SettingsTitle")</h5>
@@ -849,52 +884,6 @@
                                        value="@settingsEndTime"
                                        @onchange="async (e) => { settingsEndTime = e.Value?.ToString() ?? settingsEndTime; await AutoSaveWorkSettingsAsync(); }"
                                        class="form-control form-control-sm text-center font-monospace" placeholder="17:30" style="font-size: 13px;" />
-                            </div>
-                        </div>
-
-                        @* انتخاب زبان فعال رابط کاربری سیستم و ذخیره در حافظه مرورگر *@
-                        <div class="mb-3">
-                            <label class="form-label text-muted small mb-1">System Language / زبان سیستم (Kalıcı):</label>
-                            <div class="btn-group btn-group-sm w-100" role="group" style="direction: ltr;">
-                                <button type="button" class="btn @(CurrentLanguage == "tr" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
-                                        @onclick='() => SetSystemLanguage("tr")' style="font-size: 11px; padding: 6px;">
-                                    Türkçe
-                                </button>
-                                <button type="button" class="btn @(CurrentLanguage == "en" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
-                                        @onclick='() => SetSystemLanguage("en")' style="font-size: 11px; padding: 6px;">
-                                    English
-                                </button>
-                                <button type="button" class="btn @(CurrentLanguage == "fa" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
-                                        @onclick='() => SetSystemLanguage("fa")' style="font-size: 11px; padding: 6px;">
-                                    فارسی
-                                </button>
-                                <button type="button" class="btn @(CurrentLanguage == "ar" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
-                                        @onclick='() => SetSystemLanguage("ar")' style="font-size: 11px; padding: 6px;">
-                                    العربية
-                                </button>
-                            </div>
-                        </div>
-
-                        @* انتخاب نوع تقویم محاسباتی سیستم (ترکی، میلادی، شمسی یا هجری قمری) *@
-                        <div class="mb-3">
-                            <label class="form-label text-muted small mb-1">@CalendarManager.Translate("CalendarLang")</label>
-                            <div class="btn-group btn-group-sm w-100" role="group" style="direction: ltr;">
-                                <button type="button" class="btn @(CalendarManager != null && CalendarManager.CalendarType == "Turkish" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
-                                        @onclick='() => SetCalendarType("Turkish")' style="font-size: 11px; padding: 5px;">
-                                    Türkçe
-                                </button>
-                                <button type="button" class="btn @(CalendarManager != null && CalendarManager.CalendarType == "Gregorian" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
-                                        @onclick='() => SetCalendarType("Gregorian")' style="font-size: 11px; padding: 5px;">
-                                    English
-                                </button>
-                                <button type="button" class="btn @(CalendarManager != null && CalendarManager.CalendarType == "Persian" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
-                                        @onclick='() => SetCalendarType("Persian")' style="font-size: 11px; padding: 5px;">
-                                    تقویم شمسی
-                                </button>
-                                <button type="button" class="btn @(CalendarManager != null && CalendarManager.CalendarType == "Hijri" ? "btn-dark text-warning fw-bold" : "btn-outline-dark")"
-                                        @onclick='() => SetCalendarType("Hijri")' style="font-size: 11px; padding: 5px;">
-                                    التقويم الهجري
-                                </button>
                             </div>
                         </div>
 
@@ -998,7 +987,6 @@
         }
     }
 </div>
-
 @* فراخوانی ماژول مستقل مودال نقشه موقعیت ورود و خروج کارمند *@
 <InteractiveMap IsModal="true"
                 IsPickerMode="false"

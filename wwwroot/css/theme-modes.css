@@ -1,5 +1,5 @@
 ﻿/* =========================================================================
-   🌓 استایل اکسترنال حالت روز و شب با کنتراست کامل برای جداول، دکمه‌ها و ورودی‌ها
+   🌓 استایل اکسترنال حالت روز و شب با کنتراست کامل برای جداول، مودال‌ها، دکمه‌ها و ورودی‌ها
    ========================================================================= */
 
 /* حالت روز: صفحه سفید و متن سیاه */
@@ -94,82 +94,166 @@ body.theme-dark-mode main.content {
             color: #adb5bd !important;
             opacity: 1 !important;
         }
-    /* تیره کردن پس‌زمینه تمام مودال‌ها در حالت شب */
-    body.theme-dark-mode .modal-animation-fade,
-    body.theme-dark-mode .modal-content,
-    body.theme-dark-mode div[style*="border-radius: 10px"],
-    body.theme-dark-mode div[style*="border-radius: 12px"],
-    body.theme-dark-mode div[style*="max-width: 480px"],
-    body.theme-dark-mode div[style*="max-width: 460px"],
-    body.theme-dark-mode div[style*="max-width: 420px"],
-    body.theme-dark-mode div[style*="max-width: 390px"] {
-        background: #181a20 !important;
-        background-color: #181a20 !important;
-        color: #f8f9fa !important;
-        border-color: #343a40 !important;
-    }
-    /* حفظ رنگ‌بندی وضعیت‌های ماهنامه در حالت شب با کنتراست تیره و خوانا */
-    body.theme-dark-mode tr.row-complete > td {
-        background-color: #143624 !important;
-        color: #d1fae5 !important;
+
+/* تیره کردن قطعی پس‌زمینه تمام مودال‌ها و کادرهای سفید خطی در حالت شب با بالاترین اولویت */
+html body.theme-dark-mode .modal-animation-fade,
+html body.theme-dark-mode .modal-content,
+html body.theme-dark-mode div[style*="#ffffff"],
+html body.theme-dark-mode div[style*="rgb(255, 255, 255)"] {
+    background: #181a20 !important;
+    background-color: #181a20 !important;
+    color: #f8f9fa !important;
+    border-color: #343a40 !important;
+}
+
+/* اصلاح دکمه‌های روشن (btn-light یا دکمه‌های روز تقویم) در حالت شب */
+html body.theme-dark-mode .btn-light,
+html body.theme-dark-mode button[style*="#ffffff"],
+html body.theme-dark-mode button[style*="background-color: white"] {
+    background-color: #252834 !important;
+    color: #f8f9fa !important;
+    border-color: #495057 !important;
+}
+
+/* حفظ رنگ‌بندی وضعیت‌های ماهنامه در حالت شب با کنتراست تیره و خوانا */
+body.theme-dark-mode tr.row-complete > td {
+    background-color: #143624 !important;
+    color: #d1fae5 !important;
+}
+
+body.theme-dark-mode tr.row-incomplete > td {
+    background-color: #3b1d22 !important;
+    color: #ffe4e6 !important;
+}
+
+body.theme-dark-mode tr.row-absent > td {
+    background-color: #4a151b !important;
+    color: #fecdd3 !important;
+}
+
+body.theme-dark-mode tr.row-holiday > td {
+    background-color: #3f3312 !important;
+    color: #fef08a !important;
+}
+
+body.theme-dark-mode tr.row-manual > td {
+    background-color: #172b4d !important;
+    color: #dbeafe !important;
+}
+
+body.theme-dark-mode tr.row-paid-leave > td {
+    background-color: #113842 !important;
+    color: #cffafe !important;
+}
+
+body.theme-dark-mode tr.row-sick-leave > td {
+    background-color: #2e1a47 !important;
+    color: #f3e8ff !important;
+}
+
+body.theme-dark-mode tr.row-unpaid-leave > td {
+    background-color: #521319 !important;
+    color: #ffe4e6 !important;
+}
+
+body.theme-dark-mode tr.row-absent-with-overtime {
+    background: linear-gradient(90deg, #423310 0%, #423310 50%, #4a151b 50%, #4a151b 100%) !important;
+}
+
+body.theme-dark-mode tr.row-incomplete-with-overtime {
+    background: linear-gradient(90deg, #423310 0%, #423310 50%, #3b1d22 50%, #3b1d22 100%) !important;
+}
+
+body.theme-dark-mode tr.row-complete-with-overtime {
+    background: linear-gradient(90deg, #423310 0%, #423310 50%, #143624 50%, #143624 100%) !important;
+}
+
+    body.theme-dark-mode tr.row-absent-with-overtime > td,
+    body.theme-dark-mode tr.row-incomplete-with-overtime > td,
+    body.theme-dark-mode tr.row-complete-with-overtime > td {
+        background-color: transparent !important;
     }
 
-    body.theme-dark-mode tr.row-incomplete > td {
-        background-color: #3b1d22 !important;
-        color: #ffe4e6 !important;
+/* تیره کردن کادر بازشونده ترددهای متعدد هر روز در حالت شب */
+body.theme-dark-mode .sub-logs-box {
+    background-color: #1e212b !important;
+    border-color: #495057 !important;
+    color: #f8f9fa !important;
+}
+/* کادر استاندارد تمام مودال‌های سیستم (سفید مات در روز و تیره مات در شب) */
+.theme-modal-box {
+    background-color: #ffffff;
+    color: #212529;
+}
+
+body.theme-dark-mode .theme-modal-box {
+    background-color: #181a20 !important;
+    color: #f8f9fa !important;
+    border: 1px solid #343a40 !important;
+}
+
+/* تیره و مات کردن مودال‌های معمولی در حالت شب (به جز پنل شیشه‌ای قطره) */
+body.theme-dark-mode div[style*="position: fixed"] > div:not(.glass-settings-panel) {
+    background: #181a20 !important;
+    background-color: #181a20 !important;
+    color: #f8f9fa !important;
+    border-color: #343a40 !important;
+}
+
+/* حفظ حالت گلس‌مورفیسم (شیشه‌ای دودی شفاف) برای پنل تنظیمات قطره در حالت شب */
+body.theme-dark-mode .glass-settings-panel {
+    background: rgba(18, 22, 32, 0.48) !important;
+    backdrop-filter: blur(22px) saturate(180%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.25) !important;
+    color: #ffffff !important;
+}
+
+
+/* خوانا کردن تمام متون خاکستری و تیره داخل مودال‌ها در حالت شب */
+body.theme-dark-mode .text-secondary,
+body.theme-dark-mode .text-black-50,
+body.theme-dark-mode .form-text,
+body.theme-dark-mode small,
+body.theme-dark-mode .form-check-label {
+    color: #e2e8f0 !important;
+}
+
+/* اصلاح دکمه‌های روشن داخل مودال تقویم تعطیلات خاص در حالت شب */
+body.theme-dark-mode .btn-light,
+body.theme-dark-mode button.border {
+    background-color: #252834 !important;
+    color: #f8f9fa !important;
+    border-color: #495057 !important;
+}
+/* =========================================================================
+     استایل اسکرول داخلی جداول پرسنل و مدیریت ادمین‌ها همراه با هدر ثابت
+   ========================================================================= */
+
+/* کانتینر محدودکننده ارتفاع جدول جهت ایجاد اسکرول داخلی و جلوگیری از اسکرول کل صفحه */
+.admin-table-scroll-box {
+    max-height: calc(100vh - 255px);
+    min-height: 240px;
+    overflow-y: auto;
+    overflow-x: auto;
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+}
+
+    /* تعیین ضخامت ظریف و مدرن برای نوار اسکرول عمودی و افقی جدول */
+    .admin-table-scroll-box::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
     }
 
-    body.theme-dark-mode tr.row-absent > td {
-        background-color: #4a151b !important;
-        color: #fecdd3 !important;
+    /* رنگ و انحنای دستگیره اسکرول‌بار داخلی جدول */
+    .admin-table-scroll-box::-webkit-scrollbar-thumb {
+        background: rgba(130, 140, 155, 0.55);
+        border-radius: 10px;
     }
 
-    body.theme-dark-mode tr.row-holiday > td {
-        background-color: #3f3312 !important;
-        color: #fef08a !important;
-    }
-
-    body.theme-dark-mode tr.row-manual > td {
-        background-color: #172b4d !important;
-        color: #dbeafe !important;
-    }
-
-    body.theme-dark-mode tr.row-paid-leave > td {
-        background-color: #113842 !important;
-        color: #cffafe !important;
-    }
-
-    body.theme-dark-mode tr.row-sick-leave > td {
-        background-color: #2e1a47 !important;
-        color: #f3e8ff !important;
-    }
-
-    body.theme-dark-mode tr.row-unpaid-leave > td {
-        background-color: #521319 !important;
-        color: #ffe4e6 !important;
-    }
-
-    body.theme-dark-mode tr.row-absent-with-overtime {
-        background: linear-gradient(90deg, #423310 0%, #423310 50%, #4a151b 50%, #4a151b 100%) !important;
-    }
-
-    body.theme-dark-mode tr.row-incomplete-with-overtime {
-        background: linear-gradient(90deg, #423310 0%, #423310 50%, #3b1d22 50%, #3b1d22 100%) !important;
-    }
-
-    body.theme-dark-mode tr.row-complete-with-overtime {
-        background: linear-gradient(90deg, #423310 0%, #423310 50%, #143624 50%, #143624 100%) !important;
-    }
-
-        body.theme-dark-mode tr.row-absent-with-overtime > td,
-        body.theme-dark-mode tr.row-incomplete-with-overtime > td,
-        body.theme-dark-mode tr.row-complete-with-overtime > td {
-            background-color: transparent !important;
-        }
-
-    /* تیره کردن کادر بازشونده ترددهای متعدد هر روز در حالت شب */
-    body.theme-dark-mode .sub-logs-box {
-        background-color: #1e212b !important;
-        border-color: #495057 !important;
-        color: #f8f9fa !important;
-    }
+/* تطبیق رنگ حاشیه کادر اسکرول جدول در حالت شب */
+body.theme-dark-mode .admin-table-scroll-box {
+    border-color: #363b47 !important;
+}

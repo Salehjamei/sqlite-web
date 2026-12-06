@@ -1,19 +1,22 @@
 ﻿@namespace sqlite_web.Components.Modules
 
-@* نمایش نوار صفحه‌بندی در پایین جدول تنها در صورت وجود بیش از یک صفحه *@
-@if (TotalPages > 1)
+@* نمایش نوار صفحه‌بندی پایین جدول فقط زمانی که تعداد رکوردها بیش از ۲۰ عدد باشد *@
+@if (!ShowAll && TotalPages > 1)
 {
-    <div class="card-footer bg-light d-flex flex-wrap justify-content-center align-items-center gap-1 py-2">
+    bool isRtl = CalendarManager?.CurrentLanguage == "fa" || CalendarManager?.CurrentLanguage == "ar";
+
+    <div class="card-footer bg-light d-flex flex-wrap justify-content-center align-items-center gap-1 py-2"
+         style="direction: @(isRtl ? "rtl" : "ltr");">
+
         @* دکمه انتقال به صفحه قبلی *@
         <button type="button"
                 class="btn btn-xs btn-outline-dark fw-bold px-2 py-1"
                 style="font-size: 10.5px;"
                 disabled="@(SafeCurrentPage <= 1)"
                 @onclick="() => ChangePageAsync(SafeCurrentPage - 1)">
-            ◀ @CalendarManager.Translate("PCal_Notif_PrevPageBtn")
+            ◀ @CalendarManager?.Translate("PCal_Notif_PrevPageBtn")
         </button>
 
-        @* نمایش تمامی شماره صفحات کنار هم در صورت ۱۵ صفحه یا کمتر *@
         @if (TotalPages <= 15)
         {
             @for (int i = 1; i <= TotalPages; i++)
@@ -29,7 +32,6 @@
         }
         else
         {
-            @* نمایش ۴ صفحه اول *@
             @for (int i = 1; i <= 4; i++)
             {
                 int pageNum = i;
@@ -41,17 +43,15 @@
                 </button>
             }
 
-            @* کادر عددی ورود دستی شماره صفحه در میانه صفحات *@
             <input type="number"
                    min="1"
                    max="@TotalPages"
                    class="form-control form-control-sm text-center fw-bold font-monospace px-1"
                    style="width: 58px; height: 26px; font-size: 11px;"
                    value="@SafeCurrentPage"
-                   title="@CalendarManager.Translate("PCal_Notif_PageLabel")"
+                   title="@CalendarManager?.Translate("PCal_Notif_PageLabel")"
                    @onchange="(e) => ChangePageAsync(int.TryParse(e.Value?.ToString(), out int p) ? p : SafeCurrentPage)" />
 
-            @* نمایش ۴ صفحه آخر *@
             @for (int i = TotalPages - 3; i <= TotalPages; i++)
             {
                 int pageNum = i;
@@ -70,7 +70,7 @@
                 style="font-size: 10.5px;"
                 disabled="@(SafeCurrentPage >= TotalPages)"
                 @onclick="() => ChangePageAsync(SafeCurrentPage + 1)">
-            @CalendarManager.Translate("PCal_Notif_NextPageBtn") ▶
+            @CalendarManager?.Translate("PCal_Notif_NextPageBtn") ▶
         </button>
     </div>
 }

@@ -445,8 +445,12 @@ namespace sqlite_web.Components.Models.Calendar
                 { "PCal_Monthly_SickLeave", new Dictionary<string, string> { { "fa", "مرخصی استعلاجی پزشکی (بدون کسر)" }, { "en", "Medical / Sick Leave (No Deduction)" }, { "tr", "Sağlık / Raporlu İzin (Kesintisiz)" }, { "ar", "إجازة مرضية / طبية (بدون خصم)" } } },
                 { "PCal_Monthly_UnpaidLeave", new Dictionary<string, string> { { "fa", "مرخصی بدون حقوق (کسر موظفی روز)" }, { "en", "Unpaid Leave (Deduct Daily Hours)" }, { "tr", "Ücretsiz İzin (Günlük Mesai Kesintisi)" }, { "ar", "إجازة بدون راتب (خصم ساعات اليوم)" } } },
                 { "PCal_Monthly_MergeLogsBtn", new Dictionary<string, string> { { "fa", "ادغام ترددها به یک ورود و خروج واحد" }, { "en", "Merge Logs into Single Entry/Exit" }, { "tr", "Giriş/Çıkışları Tek Kayıtta Birleştir" }, { "ar", "دمج الحركات في دخول وخروج واحد" } } },
-                { "PCal_Emp_HireDateLabel", new Dictionary<string, string> { { "fa", "تاریخ شروع به کار:" }, { "en", "Hire / Start Date:" }, { "tr", "İşe Başlama Tarihi:" }, { "ar", "تاريخ بدء العمل:" } } },
-                { "PCal_Emp_HireDateAfterAttendanceErr", new Dictionary<string, string> { { "fa", "❌ خطا: تاریخ شروع به کار نمی‌تواند بعد از اولین تردد ثبت‌شده کارمند ({0}) باشد!" }, { "en", "❌ Error: Hire date cannot be after the employee's first recorded attendance ({0})!" }, { "tr", "❌ Hata: İşe başlama tarihi, personelin ilk giriş kaydından ({0}) sonra olamaz!" }, { "ar", "❌ خطأ: لا يمكن أن يكون تاريخ بدء العمل بعد أول حركة حضور مسجلة للموظف ({0})!" } } },
+                { "PCal_Emp_HireDateLabel", new Dictionary<string, string> { { "fa", "تاریخ شروع همکاری" }, { "en", "Employment Start Date" }, { "tr", "İşe Başlama Tarihi" }, { "ar", "تاريخ مباشرة العمل" } } },
+                { "PCal_Emp_HireDateAfterAttendanceErr", new Dictionary<string, string> { { "fa", "❌ خطا: تاریخ شروع همکاری نمی‌تواند بعد از اولین حضور ثبت‌شده پرسنل ({0}) باشد!" }, { "en", "❌ Error: Employment start date cannot be later than the employee's first recorded attendance ({0})!" }, { "tr", "❌ Hata: İşe başlama tarihi, personelin ilk kayıtlı girişinden ({0}) sonra olamaz!" }, { "ar", "❌ خطأ: لا يمكن أن يكون تاريخ مباشرة العمل بعد أول حضور مسجل للموظف ({0})!" } } },
+                //pagination             
+                { "PCal_Table_ShowAllBtn", new Dictionary<string, string> { { "fa", "نمایش یکجای همه" }, { "en", "Show All Items" }, { "tr", "Tüm Kayıtları Göster" }, { "ar", "عرض جميع السجلات" } } },
+                { "PCal_Sort_Alphabetical", new Dictionary<string, string> { { "fa", "🔤 مرتب‌سازی بر اساس حروف الفبا" }, { "en", "🔤 Sort Alphabetically (A-Z)" }, { "tr", "🔤 Alfabetik Sırala (A-Z)" }, { "ar", "🔤 ترتيب أبجدي" } } },
+                { "PCal_Sort_ByDate", new Dictionary<string, string> { { "fa", "📅 مرتب‌سازی بر اساس تاریخ" }, { "en", "📅 Sort by Date" }, { "tr", "📅 Tarihe Göre Sırala" }, { "ar", "📅 ترتيب حسب التاريخ" } } },
 
             };
 
