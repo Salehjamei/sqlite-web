@@ -11,8 +11,12 @@
         // اختیاری فیلدهای جدید برای شماره تماس و عکس پرسنلی
         public string Phone { get; set; } = string.Empty;
         public string ImagePath { get; set; } = string.Empty;
-        // تاریخ رسمی شروع به کار کارمند در مجموعه (پیش‌فرض تاریخ روز ثبت پرونده)
+        // تاریخ رسمی شروع همکاری کارمند در مجموعه
         public DateTime HireDate { get; set; } = DateTime.Today;
+
+        // تاریخ و زمان دقیق ثبت اولیه پرونده کارمند در سیستم
+        public DateTime CreatedAt { get; set; } = DateTime.Now;
+
         // شناسه ادمینی که پرونده این کارمند را در سیستم ثبت کرده است
         public int? CreatedByAdminId { get; set; }
         // پرچم عدم نمایش در کیوسک (در صورت مرخصی طولانی مد یا تعلیق، true می‌شود)

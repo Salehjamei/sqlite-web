@@ -371,6 +371,9 @@ namespace sqlite_web.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("CreatedByAdminId")
                         .HasColumnType("INTEGER");
 

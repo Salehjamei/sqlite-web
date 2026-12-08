@@ -73,10 +73,13 @@ namespace sqlite_web.Components.Pages.Admin
         protected int targetDeleteAdminId = 0;
 
         /// <summary>
-        /// متد آسنکرون مقداردهی اولیه کامپوننت مدیریت ادمین‌ها
-        /// </summary>
+        /// متد آسنکرون مقداردهی اولیه کامپوننت مدیریت ادمین‌ها همراه با اطمینان از ایجاد نمونه موتور مترجم و همگام‌سازی سشن و زبان
         protected override async Task OnInitializedAsync()
         {
+            // اطمینان از مقداردهی اولیه شیء موتور تقویم و مترجم پیش از اولین رندر صفحه جهت جلوگیری از NullReferenceException
+            if (CalendarManager == null)
+                CalendarManager = new sqlite_web.Components.Models.Calendar.PCalendar();
+
             // پاکسازی پیغام‌های خطای احتمالی قبلی در اولین لحظه ورود به صفحه
             AdminState.FeedbackMessage = string.Empty;
 
@@ -90,26 +93,38 @@ namespace sqlite_web.Components.Pages.Admin
             await AdminState.LoadAdminsDataAsync();
         }
 
+        // واکنش لحظه‌ای به تغییر وضعیت سشن یا زبان از هدر و ویجت شناور
         private async void OnAdminStateChanged()
         {
             await SyncLanguageFromStorageAsync();
         }
 
+        // همگام‌سازی زبان و نوع تقویم ذخیره‌شده در حافظه مرورگر با موتور مترجم صفحه
         private async Task SyncLanguageFromStorageAsync()
         {
             try
             {
+                // اطمینان از وجود نمونه فعال موتور تقویم و مترجم پیش از بازیابی تنظیمات مرورگر
+                if (CalendarManager == null)
+                    CalendarManager = new sqlite_web.Components.Models.Calendar.PCalendar();
+
+                // خواندن زبان و نوع تقویم ذخیره‌شده از حافظه مرورگر کلاینت
                 await LoadStoredLanguageAndCalendarAsync();
 
-                if (CalendarManager != null && !string.IsNullOrEmpty(CurrentLanguage))
+                // اعمال زبان بازیابی‌شده روی موتور مترجم صفحه
+                if (!string.IsNullOrEmpty(CurrentLanguage))
                 {
                     CalendarManager.CurrentLanguage = CurrentLanguage;
                 }
             }
             catch { }
 
+            // بازرندر رابط کاربری جهت اعمال زبان و ترجمه‌های جدید
             await InvokeAsync(StateHasChanged);
         }
+        /// متد آسنکرون مقداردهی اولیه کامپوننت مدیریت ادمین‌ها همراه با اطمینان از ایجاد نمونه موتور مترجم و همگام‌سازی سشن و زبان
+        /// </summary>
+
 
         protected void ToggleMobileMenuDropdown(int adminId)
         {

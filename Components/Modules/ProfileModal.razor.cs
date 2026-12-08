@@ -52,61 +52,81 @@ namespace sqlite_web.Components.Modules
 
         // نگهداری نام کاربری ادمینی که این پرونده را در سیستم ثبت کرده است
         protected string RegisteredByAdminName { get; set; } = string.Empty;
-        // متغیرهای کنترل ویرایش سریع تاریخ شروع به کار پرسنل در مودال پروفایل
+
+        // متغیرهای کنترل ویرایش سریع تاریخ شروع همکاری پرسنل در مودال پروفایل
         protected bool IsEditingHireDate { get; set; } = false;
         protected string EditHireYear { get; set; } = string.Empty;
         protected string EditHireMonth { get; set; } = string.Empty;
         protected string EditHireDay { get; set; } = string.Empty;
         protected string HireDateEditError { get; set; } = string.Empty;
 
-        // باز کردن حالت ویرایش سریع تاریخ شروع به کار برای کارمند در پروفایل
+        /// <summary>
+        /// مجموعه متدهای مدیریت و ویرایش سریع تاریخ شروع همکاری پرسنل در مودال پروفایل
         protected void StartEditProfileHireDate()
         {
+            // در صورت بارگذاری نشدن کارمند، عملیات متوقف می‌شود
             if (LoadedEmployee == null) return;
+
+            // پاکسازی پیام خطای قبلی
             HireDateEditError = string.Empty;
 
+            // همگام‌سازی سلکتورهای سال، ماه و روز با تاریخ شروع همکاری فعلی کارمند
             DateTime baseDate = LoadedEmployee.HireDate.Year > 1900 ? LoadedEmployee.HireDate : DateTime.Today;
             CalendarManager.SyncFormCalendarFields(baseDate, baseDate);
             EditHireYear = CalendarManager.ManualInYear ?? string.Empty;
             EditHireMonth = CalendarManager.ManualInMonth ?? string.Empty;
             EditHireDay = CalendarManager.ManualInDay ?? string.Empty;
+
+            // فعال‌سازی حالت ویرایش تاریخ در رابط کاربری
             IsEditingHireDate = true;
         }
 
-        // ذخیره تاریخ شروع به کار جدید در دیتابیس همراه با بررسی عدم مغایرت با اولین تردد کارمند
         protected async Task SaveProfileHireDateAsync()
         {
+            // بررسی وجود کارمند هدف پیش از شروع عملیات ذخیره
             if (LoadedEmployee == null) return;
             HireDateEditError = string.Empty;
 
+            // تبدیل مقادیر انتخاب‌شده از سلکتورهای تقویم فعال به تاریخ استاندارد میلادی
             DateTime selectedDate = CalendarManager.ParseFormFieldsToDateTime(EditHireYear, EditHireMonth, EditHireDay, "12:00").Date;
-            var result = await PersonnelSvc.UpdateEmployeeHireDateAsync(LoadedEmployee.Id, selectedDate, CalendarManager);
 
+            // ارسال درخواست به‌روزرسانی تاریخ به سرویس پرسنل همراه با کنترل اولین تردد و مجوز ادمین
+            var result = await PersonnelSvc.UpdateEmployeeHireDateAsync(
+                employeeId: LoadedEmployee.Id,
+                newHireDate: selectedDate,
+                calManager: CalendarManager,
+                actorAdminId: AdminState.CurrentOnlineAdmin?.Id
+            );
+
+            // نمایش پیام خطا در صورت دیرتر بودن تاریخ شروع همکاری از اولین حضور ثبت‌شده کارمند
             if (!result.Success)
             {
                 HireDateEditError = string.Format(CalendarManager.Translate("PCal_Emp_HireDateAfterAttendanceErr"), result.ConflictDateFormatted ?? "-");
                 return;
             }
 
+            // اعمال تاریخ جدید روی مدل نمایشی پروفایل و بستن کادر ویرایش
             LoadedEmployee.HireDate = selectedDate;
             IsEditingHireDate = false;
         }
-
-
-        // نگهداری آخرین شناسه یا نام کاربری بارگذاری‌شده جهت جلوگیری از واکشی‌های تکراری
+        /// مجموعه متدهای مدیریت و ویرایش سریع تاریخ شروع همکاری پرسنل در مودال پروفایل
+        /// </summary>
+                // نگهداری آخرین شناسه یا نام کاربری بارگذاری‌شده جهت جلوگیری از واکشی‌های تکراری
         private string _lastLoadedKey = string.Empty;
 
-        // پایش تغییرات پارامترهای ورودی و واکشی خودکار اطلاعات پروفایل به محض باز شدن مودال
+        /// <summary>
+        /// مجموعه متدهای پایش پارامترها، واکشی ایمن پروفایل، ثبت رویداد مشاهده و بستن مودال
         protected override async Task OnParametersSetAsync()
         {
-            // اگر مودال بسته است، کلید کش داخلی پاک می‌شود تا در باز شدن بعدی اطلاعات تازه واکشی شود
+            // اگر مودال بسته است، کلید کش داخلی و حالت ویرایش تاریخ بازنشانی می‌شوند
             if (!Show)
             {
                 _lastLoadedKey = string.Empty;
+                IsEditingHireDate = false;
                 return;
             }
 
-            // ساخت کلید یکتا برای تشخیص درخواست فعلی پروفایل
+            // جلوگیری از واکشی تکراری در صورت تغییر نکردن هدف پروفایل
             string currentKey = $"{TargetType}_{TargetId}_{TargetUsername}";
             if (_lastLoadedKey == currentKey) return;
 
@@ -114,9 +134,9 @@ namespace sqlite_web.Components.Modules
             await LoadProfileDataAsync();
         }
 
-        // واکشی ایمن اطلاعات پروفایل، بررسی سطح دسترسی بیننده و ثبت رویداد مشاهده در تاریخچه اعلانات
         private async Task LoadProfileDataAsync()
         {
+            // فعال‌سازی حالت بارگذاری و پاکسازی داده‌های قبلی مودال
             IsLoading = true;
             ErrorMessage = string.Empty;
             LoadedEmployee = null;
@@ -147,7 +167,7 @@ namespace sqlite_web.Components.Modules
                 // حالت اول: بارگذاری پروفایل یک مدیر سیستم
                 if (TargetType == "Admin")
                 {
-                    // فقط سوپر ادمین یا خود همان مدیر مجاز به دیدن جزئیات کامل پروفایل مدیریتی هستند
+                    // فقط سوپر ادمین یا خود همان مدیر مجاز به دیدن جزئیات پروفایل مدیریتی هستند
                     if (!viewer!.IsSuperAdmin && viewer.Id != TargetId && !string.Equals(viewer.Username, TargetUsername, StringComparison.OrdinalIgnoreCase))
                     {
                         ErrorMessage = CalendarManager.Translate("PCal_Profile_NoViewPermission");
@@ -157,8 +177,6 @@ namespace sqlite_web.Components.Modules
 
                     // واکشی اطلاعات زنده مدیر از طریق سرویس مرکزی مدیران
                     LoadedAdmin = await AdminState.GetAdminProfileByIdOrUsernameAsync(TargetId, TargetUsername);
-
-                    // اگر مدیر از سیستم حذف شده باشد، پیام خطای عدم وجود نمایش داده می‌شود
                     if (LoadedAdmin == null)
                     {
                         ErrorMessage = CalendarManager.Translate("PCal_Profile_NotFoundError");
@@ -174,7 +192,7 @@ namespace sqlite_web.Components.Modules
                     }
                     else
                     {
-                        // نمایش عنوان «هسته اولیه سیستم» برای سوپر ادمین اول که هنگام نصب ساخته شده است
+                        // نمایش عنوان «هسته اولیه سیستم» برای سوپر ادمین اولیه سیستم
                         RegisteredByAdminName = CalendarManager.Translate("PCal_Profile_SystemInitialLabel");
                     }
 
@@ -191,10 +209,8 @@ namespace sqlite_web.Components.Modules
                         return;
                     }
 
-                    // واکشی اطلاعات زنده کارمند از طریق سرویس پرسنل جهت اطمینان از عدم حذف شدن پرونده
+                    // واکشی اطلاعات زنده کارمند از طریق سرویس پرسنل
                     LoadedEmployee = await PersonnelSvc.GetEmployeeByIdAsync(TargetId.Value);
-
-                    // اگر پرونده کارمند قبلاً حذف شده باشد، پیام هشدار عدم وجود نمایش داده می‌شود
                     if (LoadedEmployee == null)
                     {
                         ErrorMessage = CalendarManager.Translate("PCal_Profile_NotFoundError");
@@ -219,7 +235,7 @@ namespace sqlite_web.Components.Modules
             }
             catch (Exception ex)
             {
-                // ثبت جزئیات دقیق خطای فنی رخ‌داده در جدول اعلانات سرور جهت نمایش در صفحه اعلانات
+                // ثبت جزئیات دقیق خطای فنی رخ‌داده در جدول اعلانات سرور
                 await ErrorLogger.LogBackendErrorAsync(
                     sourceLocation: $"ProfileModal.LoadProfileDataAsync({TargetType}:{TargetId ?? 0}:{TargetUsername})",
                     ex: ex,
@@ -229,25 +245,27 @@ namespace sqlite_web.Components.Modules
                     currentLanguage: CurrentLanguage
                 );
 
-                // نمایش متن خطای فنی به جای بستن یا کرش کردن صفحه
+                // نمایش پیام خطای فنی در کادر مودال بدون کرش کردن صفحه
                 ErrorMessage = $"⚠️ {ex.InnerException?.Message ?? ex.Message}";
             }
             finally
             {
+                // پایان حالت بارگذاری در هر شرایطی
                 IsLoading = false;
             }
         }
-        // ثبت رویداد مشاهده پروفایل مدیر یا کارمند در جدول تاریخچه اعلانات سرور به صورت ایزوله
+
         private async Task RecordProfileViewLogAsync(AdminUser viewer, bool isTargetAdmin)
         {
+            // آماده‌سازی اطلاعات زمانی و نام مدیر مشاهده‌کننده جهت ثبت در لاگ
             var now = DateTime.Now;
             string actorName = viewer.Username;
             string coloredActor = $"<span style='color: #dc3545; font-weight: 900;'>«{actorName}»</span>";
             var pCal = new PCalendar { CurrentLanguage = "fa" };
 
+            // حالت اول: ثبت لاگ بازدید از پروفایل یک مدیر سیستم
             if (isTargetAdmin && LoadedAdmin != null)
             {
-                // ساخت پیام و آرگومان‌های چندزبانه مشاهده پروفایل مدیر
                 string coloredTarget = $"<span style='color: #0d6efd; font-weight: 900;'>«{LoadedAdmin.Username}»</span>";
                 var args = new object[] { coloredActor, coloredTarget };
                 string cleanMsg = Regex.Replace(string.Format(pCal.Translate("PCal_Profile_ViewAdminLog"), args), "<.*?>", string.Empty);
@@ -270,9 +288,9 @@ namespace sqlite_web.Components.Modules
                     EmployeePhone = "-"
                 });
             }
+            // حالت دوم: ثبت لاگ بازدید از پروفایل یک کارمند
             else if (!isTargetAdmin && LoadedEmployee != null)
             {
-                // ساخت پیام و آرگومان‌های چندزبانه مشاهده پروفایل کارمند
                 string coloredEmp = $"<span style='color: #0d6efd; font-weight: 900;'>«{LoadedEmployee.FullName}»</span>";
                 var args = new object[] { coloredActor, coloredEmp };
                 string cleanMsg = Regex.Replace(string.Format(pCal.Translate("PCal_Profile_ViewEmpLog"), args), "<.*?>", string.Empty);
@@ -298,12 +316,15 @@ namespace sqlite_web.Components.Modules
             }
         }
 
-        // بستن پنجره مودال پروفایل و اطلاع‌رسانی به کامپوننت والد
         protected async Task CloseModalAsync()
         {
+            // بستن مودال، لغو حالت ویرایش تاریخ و پاکسازی کش داخلی
             Show = false;
+            IsEditingHireDate = false;
             _lastLoadedKey = string.Empty;
             await ShowChanged.InvokeAsync(false);
         }
+        /// مجموعه متدهای پایش پارامترها، واکشی ایمن پروفایل، ثبت رویداد مشاهده و بستن مودال
+        /// </summary>
     }
 }

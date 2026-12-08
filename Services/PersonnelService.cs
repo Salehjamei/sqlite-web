@@ -224,6 +224,7 @@ namespace sqlite_web.Services
                             SubCategory1Id = sub1CatId,
                             SubCategory2Id = sub2CatId,
                             HireDate = (hireDate.HasValue && hireDate.Value.Year > 1900) ? hireDate.Value.Date : DateTime.Today,
+                            CreatedAt = DateTime.Now,
                             CreatedByAdminId = actorAdmin.Id
                         };
 
