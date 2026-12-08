@@ -3,37 +3,42 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 using sqlite_web.Components.Models;
 using sqlite_web.Components.Models.Admin;
 
 namespace sqlite_web.Services
 {
-    /// سرویس متمرکز مدیریت وضعیت، سطوح دسترسی و عملیات دیتابیسی مدیران سیستم
+    // سرویس متمرکز مدیریت وضعیت، احراز هویت، سطوح دسترسی و عملیات دیتابیسی مدیران سیستم با اسکوپ ایزوله
     public class AdminStateService
     {
-        private readonly AppDbContext _dbContext;
+        // تزریق کارخانه ساخت اسکوپ دیتابیس جهت جلوگیری از خطای هم‌زمانی DbContext در Blazor Server
+        private readonly IServiceScopeFactory _scopeFactory;
         private readonly IJSRuntime _jsRuntime;
         private readonly NavigationManager _navigationManager;
         private readonly SystemErrorLoggerService _errorLogger;
+        private readonly ImageStorageService _imageStorage;
+
         // مسیر تصویر پروفایل انتخاب‌شده در فرم ثبت یا ویرایش ادمین
         public string? FormAdminImagePath { get; set; }
 
-        // 🔘 شیء زنده ادمین آنلاین واکشی شده از دیتابیس
+        // شیء زنده ادمین آنلاین واکشی شده از دیتابیس
         public AdminUser? CurrentOnlineAdmin { get; private set; }
 
-        // 🔘 پرچم اصلی احراز هویت (سشن فعال)
+        // پرچم اصلی احراز هویت (سشن فعال)
         public bool IsAuthorized { get; private set; } = false;
         public string adminUsername => CurrentOnlineAdmin?.Username ?? "";
         public bool isCurrentUserSuperAdmin => CurrentOnlineAdmin?.IsSuperAdmin ?? false;
         public bool IsChecked { get; private set; } = false;
+
         // پرچم جلوگیری از ثبت تکراری لاگ آنلاین شدن در طول یک نشست فعال مرورگر
         private bool _hasLoggedOnlineSession = false;
 
         // رویداد مطلع‌سازی کامپوننت‌ها (مانند هدر لایوت) از تغییرات سشن ادمین
         public event Action? OnChange;
 
-        // 🌟 متغیرهای فرم مدیریت دسترسی ادمین‌ها
+        // متغیرهای فرم مدیریت دسترسی ادمین‌ها
         public List<AdminUser> AdminList { get; set; } = new();
         public bool IsEditMode { get; set; } = false;
         public string FeedbackMessage { get; set; } = string.Empty;
@@ -45,40 +50,66 @@ namespace sqlite_web.Services
         public bool FormCanAdd { get; set; } = false;
         public bool FormCanEdit { get; set; } = false;
         public bool FormCanDelete { get; set; } = false;
+
         // فیلدهای بایند مجوز مشاهده نقشه تردد پرسنل و مدیریت مکان‌ها و دسته‌بندی‌ها
         public bool FormCanViewLocationMap { get; set; } = false;
         public bool FormCanManageLocations { get; set; } = false;
 
-        // 🌟 فیلد ذخیره زنده تنظیمات کاری واکشی شده از سرور
+        // فیلد ذخیره زنده تنظیمات کاری واکشی شده از سرور
         public WorkSettings CurrentSettings { get; set; } = new();
         private int? _editingAdminId = null;
-        private readonly ImageStorageService _imageStorage;
 
-        public AdminStateService(AppDbContext dbContext, IJSRuntime jsRuntime, NavigationManager navigationManager, SystemErrorLoggerService errorLogger, ImageStorageService imageStorage)
+        // سازنده سرویس با تزریق کارخانه اسکوپ دیتابیس برای اجرای ایزوله کوئری‌ها
+        public AdminStateService(
+            IServiceScopeFactory scopeFactory,
+            IJSRuntime jsRuntime,
+            NavigationManager navigationManager,
+            SystemErrorLoggerService errorLogger,
+            ImageStorageService imageStorage)
         {
-            _dbContext = dbContext;
+            _scopeFactory = scopeFactory;
             _jsRuntime = jsRuntime;
             _navigationManager = navigationManager;
             _errorLogger = errorLogger;
             _imageStorage = imageStorage;
         }
 
-        public void RedirectToLogin() => _navigationManager.NavigateTo("/login", forceLoad: false);
+        // متد نگهبان مرکزی جهت راستی‌آزمایی زنده بودن نشست و سوپر ادمین بودن کاربر در دیتابیس
+        private async Task<AdminUser?> VerifySuperAdminInDbAsync(AppDbContext db)
+        {
+            if (CurrentOnlineAdmin == null || CurrentOnlineAdmin.Id <= 0)
+                return null;
 
-        /// پایش مرکزی و گارد امنیتی بررسی اصالت سشن، تشخیص انقضا یا مسدودسازی توکن و ثبت رویدادهای آنلاین شدن ادمین در سرور
+            var actor = await db.Admins
+                .AsNoTracking()
+                .FirstOrDefaultAsync(a => a.Id == CurrentOnlineAdmin.Id);
+
+            if (actor == null || !actor.IsSuperAdmin || actor.IsFrozen || actor.IsTokenStopped)
+                return null;
+
+            return actor;
+        }
+
+        // هدایت مستقیم کاربر به صفحه ورود مدیریتی
+        public void RedirectToLogin() => _navigationManager.NavigateTo("/login", forceLoad: false);
+        // پایش مرکزی و گارد امنیتی بررسی اصالت سشن، تشخیص انقضا یا مسدودسازی توکن و ثبت رویدادهای آنلاین شدن ادمین در سرور
         public async Task CheckAccessAndRedirectAsync()
         {
             try
             {
+                // ایجاد اسکوپ مستقل دیتابیس جهت جلوگیری از تداخل هم‌زمانی در Blazor
+                using var scope = _scopeFactory.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
                 // واکشی توکن فعال موجود در حافظه مرورگر کلاینت
                 var savedToken = await _jsRuntime.InvokeAsync<string>("localStorage.getItem", "admin_session_token");
                 var currentUri = _navigationManager.Uri;
 
                 // بررسی و راستی‌آزمایی توکن در دیتابیس با تمام شروط امنیتی سیستم
                 AdminUser? verifiedAdmin = null;
-                if (!string.IsNullOrEmpty(savedToken) && _dbContext != null)
+                if (!string.IsNullOrEmpty(savedToken))
                 {
-                    verifiedAdmin = await _dbContext.Admins.AsNoTracking()
+                    verifiedAdmin = await db.Admins.AsNoTracking()
                         .FirstOrDefaultAsync(a => a.CurrentToken == savedToken
                                                && !a.IsFrozen
                                                && !a.IsTokenStopped
@@ -87,7 +118,7 @@ namespace sqlite_web.Services
                     // بررسی علت نامعتبر شدن توکن ذخیره‌شده (انقضای زمانی یا محدود شدن توکن) جهت ثبت در سرور
                     if (verifiedAdmin == null)
                     {
-                        var invalidAdmin = await _dbContext.Admins.FirstOrDefaultAsync(a => a.CurrentToken == savedToken);
+                        var invalidAdmin = await db.Admins.FirstOrDefaultAsync(a => a.CurrentToken == savedToken);
                         if (invalidAdmin != null)
                         {
                             string coloredName = $"<span style='color: #dc3545; font-weight: 900;'>«{invalidAdmin.Username}»</span>";
@@ -120,8 +151,8 @@ namespace sqlite_web.Services
                             // پاکسازی توکن منقضی یا محدودشده از جدول ادمین جهت جلوگیری از ثبت لاگ تکراری
                             invalidAdmin.CurrentToken = null;
                             invalidAdmin.IsTokenStopped = true;
-                            _dbContext.Admins.Update(invalidAdmin);
-                            await _dbContext.SaveChangesAsync();
+                            db.Admins.Update(invalidAdmin);
+                            await db.SaveChangesAsync();
                         }
                     }
                 }
@@ -190,7 +221,7 @@ namespace sqlite_web.Services
             }
             catch (Exception ex)
             {
-                // ثبت تمامی خطاهای واقعی دیگر (از جمله خطاهای دیتابیس و InvalidOperationExceptionهای غیرمرتبط با پیش‌رندر)
+                // ثبت تمامی خطاهای واقعی دیگر در لاگر مرکزی بک‌اند
                 await _errorLogger.LogBackendErrorAsync("AdminStateService.CheckAccessAndRedirectAsync", ex, CurrentOnlineAdmin?.Id, adminUsername);
                 return;
             }
@@ -203,14 +234,17 @@ namespace sqlite_web.Services
                 }
             }
         }
-        /// 👑 مقداردهی اولیه و ساخت مدیر ارشد سیستم در اولین اجرای پروژه
+
+        // مقداردهی اولیه و ساخت مدیر ارشد سیستم در اولین اجرای پروژه
         public async Task InitializeDefaultSuperAdminAsync()
         {
-            if (_dbContext == null) return;
-            await _dbContext.Database.EnsureCreatedAsync();
-            if (!await _dbContext.Admins.AnyAsync())
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            await db.Database.EnsureCreatedAsync();
+            if (!await db.Admins.AnyAsync())
             {
-                _dbContext.Admins.Add(new AdminUser
+                db.Admins.Add(new AdminUser
                 {
                     Username = "AdminTop",
                     Password = "AdminTop",
@@ -220,18 +254,15 @@ namespace sqlite_web.Services
                     CanDeleteEmployee = true,
                     CanViewLocationMap = true,
                     CanManageLocations = true,
-
                     IsFrozen = false,
                     IsTokenStopped = false
                 });
-                await _dbContext.SaveChangesAsync();
+                await db.SaveChangesAsync();
             }
         }
         // احراز هویت مدیر، تولید توکن نشست و ثبت رویداد ورود چندزبانه همراه با مختصات مکانی در تاریخچه اعلانات
         public async Task<bool> LoginAsync(string username, string password, string? clientLocation = null)
         {
-            if (_dbContext == null) return false;
-
             string currentLang = "fa";
             try
             {
@@ -250,8 +281,11 @@ namespace sqlite_web.Services
 
             try
             {
-                // بررسی صحت نام کاربری و رمز عبور در جدول ادمین‌ها
-                var admin = await _dbContext.Admins.FirstOrDefaultAsync(a =>
+                // ایجاد اسکوپ مستقل دیتابیس جهت بررسی اعتبار نام کاربری و رمز عبور
+                using var scope = _scopeFactory.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+                var admin = await db.Admins.FirstOrDefaultAsync(a =>
                     a.Username.ToLower() == username.ToLower() && a.Password == password);
 
                 // ثبت تلاش ورود ناموفق همراه با موقعیت جغرافیایی در صورت اشتباه بودن نام کاربری یا رمز عبور
@@ -292,8 +326,8 @@ namespace sqlite_web.Services
                 admin.IsTokenStopped = false;
                 admin.TokenExpireTime = DateTime.Now.AddDays(31);
 
-                _dbContext.Admins.Update(admin);
-                await _dbContext.SaveChangesAsync();
+                db.Admins.Update(admin);
+                await db.SaveChangesAsync();
 
                 _hasLoggedOnlineSession = true;
 
@@ -326,6 +360,7 @@ namespace sqlite_web.Services
                 return false;
             }
         }
+
         // ثبت تلاش ورود ناقص (خالی بودن نام کاربری یا رمز عبور) همراه با موقعیت جغرافیایی
         public async Task LogEmptyLoginAttemptAsync(string? attemptedUser, string? clientLocation = null)
         {
@@ -342,10 +377,11 @@ namespace sqlite_web.Services
                 actorAdminUsername: userLabel
             );
         }
-        /// متد خروج مرکزی سیستم، ابطال همزمان سشن و ثبت رویداد خروج در تاریخچه اعلانات
+
+        // متد خروج مرکزی سیستم، ابطال همزمان سشن و ثبت رویداد خروج در تاریخچه اعلانات
         public async Task LogoutAsync()
         {
-            if (CurrentOnlineAdmin != null && _dbContext != null)
+            if (CurrentOnlineAdmin != null)
             {
                 int logoutAdminId = CurrentOnlineAdmin.Id;
                 string logoutAdminName = CurrentOnlineAdmin.Username;
@@ -353,14 +389,17 @@ namespace sqlite_web.Services
 
                 try
                 {
-                    var admin = await _dbContext.Admins.FirstOrDefaultAsync(a => a.Id == logoutAdminId);
+                    using var scope = _scopeFactory.CreateScope();
+                    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+                    var admin = await db.Admins.FirstOrDefaultAsync(a => a.Id == logoutAdminId);
                     if (admin != null)
                     {
                         admin.CurrentToken = null;
                         admin.IsTokenStopped = true;
                         admin.TokenExpireTime = null;
-                        _dbContext.Admins.Update(admin);
-                        await _dbContext.SaveChangesAsync();
+                        db.Admins.Update(admin);
+                        await db.SaveChangesAsync();
                     }
 
                     // ثبت رویداد خروج دستی ادمین در جدول اعلانات سرور
@@ -381,20 +420,32 @@ namespace sqlite_web.Services
             NotifyStateChanged();
             _navigationManager.NavigateTo("/login", forceLoad: true);
         }
+        // واکشی ایزوله لیست کامل مدیران سیستم از دیتابیس بدون تداخل هم‌زمانی DbContext
         public async Task LoadAdminsDataAsync()
         {
-            if (_dbContext != null)
-            {
-                AdminList = await _dbContext.Admins.AsNoTracking().ToListAsync();
-                NotifyStateChanged();
-            }
+            // ایجاد اسکوپ مستقل دیتابیس جهت خواندن لیست مدیران
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            // بارگذاری غیرقابل ردیابی (AsNoTracking) لیست مدیران و اطلاع‌رسانی به رابط کاربری
+            AdminList = await db.Admins.AsNoTracking().ToListAsync();
+            NotifyStateChanged();
         }
-        // ذخیره یا ویرایش اطلاعات و سطوح دسترسی مدیر در دیتابیس همراه با بازخورد چندزبانه
+
+        // ذخیره یا ویرایش اطلاعات و سطوح دسترسی مدیر در دیتابیس همراه با راستی‌آزمایی قطعی سوپر ادمین
         public async Task<bool> SaveAdminAsync()
         {
-            // بررسی آماده بودن دیتابیس و پر بودن فیلدهای اجباری نام کاربری و رمز عبور
-            if (_dbContext == null) return false;
-            if (string.IsNullOrWhiteSpace(FormAdminUsername) || string.IsNullOrWhiteSpace(FormAdminPassword)) return false;
+            // بررسی پر بودن فیلدهای اجباری نام کاربری و رمز عبور پیش از باز کردن اتصال دیتابیس
+            if (string.IsNullOrWhiteSpace(FormAdminUsername) || string.IsNullOrWhiteSpace(FormAdminPassword))
+                return false;
+
+            // ایجاد اسکوپ مستقل دیتابیس برای اجرای تراکنش ایمن
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            // قفل امنیتی: تنها سوپر ادمین زنده در دیتابیس مجاز به ایجاد یا ویرایش مدیران است
+            if (await VerifySuperAdminInDbAsync(db) == null)
+                return false;
 
             // بازیابی زبان فعال سیستم از حافظه مرورگر جهت ترجمه پیام‌های بازخورد
             string currentLang = "fa";
@@ -410,20 +461,20 @@ namespace sqlite_web.Services
 
             var pCal = new sqlite_web.Components.Models.Calendar.PCalendar { CurrentLanguage = currentLang };
 
-            // حالت اول: ویرایش اطلاعات و مجوزهای یک مدیر موجود در سیستم
+            // حالت اول: ویرایش اطلاعات و سطوح دسترسی یک مدیر موجود در سیستم
             if (IsEditMode && _editingAdminId.HasValue)
             {
-                // واکشی رکورد مدیر مورد نظر از دیتابیس
-                var existingAdmin = await _dbContext.Admins.FirstOrDefaultAsync(a => a.Id == _editingAdminId.Value);
+                // جستجوی رکورد مدیر هدف بر اساس شناسه در حال ویرایش
+                var existingAdmin = await db.Admins.FirstOrDefaultAsync(a => a.Id == _editingAdminId.Value);
                 if (existingAdmin != null)
                 {
                     bool finalSuperAdminStatus = FormIsSuperAdmin;
                     existingAdmin.ImagePath = FormAdminImagePath;
-                    // بررسی جلوگیری از حذف رتبه سوپر ادمین در صورتی که تنها یک سوپر ادمین در کل سیستم وجود دارد
+
+                    // محافظت ساختاری: جلوگیری از حذف رتبه تنها سوپر ادمین کل سیستم
                     if (!FormIsSuperAdmin && existingAdmin.IsSuperAdmin)
                     {
-                        int totalSuperAdmins = await _dbContext.Admins.CountAsync(a => a.IsSuperAdmin);
-
+                        int totalSuperAdmins = await db.Admins.CountAsync(a => a.IsSuperAdmin);
                         if (totalSuperAdmins <= 1)
                         {
                             FeedbackMessage = pCal.Translate("PCal_ManageAdmins_LastSuperAdminErr");
@@ -431,7 +482,7 @@ namespace sqlite_web.Services
                         }
                     }
 
-                    // به‌روزرسانی مشخصات هویتی و تمامی سطوح دسترسی مدیر (شامل مجوزهای جدید نقشه و مکان‌ها)
+                    // به‌روزرسانی نام کاربری، رمز عبور و تمامی مجوزهای پرسنلی و موقعیت مکانی
                     existingAdmin.Username = FormAdminUsername;
                     existingAdmin.Password = FormAdminPassword;
                     existingAdmin.IsSuperAdmin = finalSuperAdminStatus;
@@ -441,9 +492,9 @@ namespace sqlite_web.Services
                     existingAdmin.CanViewLocationMap = FormCanViewLocationMap;
                     existingAdmin.CanManageLocations = FormCanManageLocations;
 
-                    _dbContext.Admins.Update(existingAdmin);
+                    db.Admins.Update(existingAdmin);
 
-                    // همگام‌سازی فوری نشست آنلاین در صورتی که مدیر در حال ویرایش حساب کاربری خودش باشد
+                    // همگام‌سازی آنی نشست آنلاین در صورتی که مدیر در حال ویرایش پروفایل خودش باشد
                     if (CurrentOnlineAdmin != null && CurrentOnlineAdmin.Id == existingAdmin.Id)
                     {
                         CurrentOnlineAdmin = existingAdmin;
@@ -453,7 +504,7 @@ namespace sqlite_web.Services
             // حالت دوم: ایجاد یک حساب مدیریتی جدید همراه با مجوزهای انتخاب‌شده
             else
             {
-                _dbContext.Admins.Add(new AdminUser
+                db.Admins.Add(new AdminUser
                 {
                     Username = FormAdminUsername,
                     Password = FormAdminPassword,
@@ -466,21 +517,20 @@ namespace sqlite_web.Services
                     ImagePath = FormAdminImagePath,
                     CreatedAt = DateTime.Now,
                     CreatedByAdminId = CurrentOnlineAdmin?.Id
-
                 });
             }
 
-            // ذخیره نهایی تغییرات در دیتابیس، بارگذاری مجدد لیست مدیران و پاکسازی فرم
-            await _dbContext.SaveChangesAsync();
+            // ذخیره نهایی تغییرات، بارگذاری مجدد جدول مدیران و پاکسازی فرم
+            await db.SaveChangesAsync();
             await LoadAdminsDataAsync();
             ClearForm();
             FeedbackMessage = pCal.Translate("PCal_ManageAdmins_SaveSuccess");
             return true;
         }
-        // ذخیره ایمن فایل تصویر پروفایل ادمین در پوشه wwwroot/uploads/admins و پاکسازی تصویر قدیمی هنگام جایگزینی
-        // ذخیره تصویر پروفایل ادمین با استفاده از سرویس متمرکز ImageStorageService
+        // ذخیره تصویر پروفایل ادمین با استفاده از سرویس متمرکز فشرده‌سازی ImageStorageService
         public async Task<(bool Success, string ErrorMessage)> UploadAdminAvatarAsync(Microsoft.AspNetCore.Components.Forms.IBrowserFile? file)
         {
+            // خواندن زبان فعال مرورگر جهت ترجمه خطای احتمالی حجم تصویر
             string currentLang = "fa";
             try
             {
@@ -489,6 +539,7 @@ namespace sqlite_web.Services
             }
             catch { }
 
+            // ارسال فایل به سرویس تصویر جهت فشرده‌سازی و حذف تصویر قدیمی قبلی
             var result = await _imageStorage.SaveCompressedImageAsync(
                 file: file,
                 subFolder: "admins",
@@ -499,6 +550,7 @@ namespace sqlite_web.Services
                 actorAdminUsername: adminUsername
             );
 
+            // ثبت مسیر جدید تصویر در صورت موفقیت عملیات
             if (result.Success)
             {
                 FormAdminImagePath = result.ImageUrl;
@@ -509,43 +561,64 @@ namespace sqlite_web.Services
             return (false, result.ErrorMessage);
         }
 
-
+        // مسدودسازی (فریز) یا رفع مسدودی حساب مدیر غیرارشد با تایید مجوز سوپر ادمین در دیتابیس
         public async Task ToggleFreezeAdminAsync(int id, bool freezeStatus)
         {
-            // ۱. محافظت اول: ادمین جاری سیستم نباید بتواند خودش را فریز کند
-            if (_dbContext == null || (CurrentOnlineAdmin != null && CurrentOnlineAdmin.Id == id)) return;
+            // جلوگیری از مسدودسازی حساب کاربری خود ادمین آنلاین
+            if (CurrentOnlineAdmin != null && CurrentOnlineAdmin.Id == id) return;
 
-            var admin = await _dbContext.Admins.FirstOrDefaultAsync(a => a.Id == id);
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-            // ۲. محافظت دوم: جایگزینی "admintop" با شرط ساختاری (هیچ سوپر ادمینی نباید فریز شود)
+            // راستی‌آزمایی مجوز سوپر ادمین پیش از تغییر وضعیت حساب
+            if (await VerifySuperAdminInDbAsync(db) == null) return;
+
+            var admin = await db.Admins.FirstOrDefaultAsync(a => a.Id == id);
             if (admin != null && !admin.IsSuperAdmin)
             {
                 admin.IsFrozen = freezeStatus;
+
+                // در صورت فریز شدن حساب، توکن نشست فعال او نیز بلافاصله ابطال می‌شود
                 if (freezeStatus)
                 {
                     admin.IsTokenStopped = true;
                     admin.CurrentToken = null;
                     admin.TokenExpireTime = null;
                 }
-                _dbContext.Admins.Update(admin);
-                await _dbContext.SaveChangesAsync();
+
+                db.Admins.Update(admin);
+                await db.SaveChangesAsync();
             }
+
             await LoadAdminsDataAsync();
         }
+
+        // ابطال توکن نشست فعال یک مدیر با تایید مجوز سوپر ادمین در دیتابیس
         public async Task StopAdminTokenAsync(int id)
         {
-            if (_dbContext == null || (CurrentOnlineAdmin != null && CurrentOnlineAdmin.Id == id)) return;
-            var admin = await _dbContext.Admins.FirstOrDefaultAsync(a => a.Id == id);
+            // جلوگیری از ابطال توکن خود ادمین آنلاین از این مسیر
+            if (CurrentOnlineAdmin != null && CurrentOnlineAdmin.Id == id) return;
+
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            // راستی‌آزمایی مجوز سوپر ادمین در دیتابیس
+            if (await VerifySuperAdminInDbAsync(db) == null) return;
+
+            var admin = await db.Admins.FirstOrDefaultAsync(a => a.Id == id);
             if (admin != null)
             {
                 admin.IsTokenStopped = true;
                 admin.CurrentToken = null;
                 admin.TokenExpireTime = null;
-                _dbContext.Admins.Update(admin);
-                await _dbContext.SaveChangesAsync();
+                db.Admins.Update(admin);
+                await db.SaveChangesAsync();
             }
+
             await LoadAdminsDataAsync();
         }
+
+        // فعال‌سازی حالت ویرایش و بارگذاری مشخصات و مجوزهای مدیر در فیلدهای فرم
         public void StartEdit(AdminUser admin)
         {
             IsEditMode = true;
@@ -557,45 +630,45 @@ namespace sqlite_web.Services
             FormCanAdd = admin.CanAddEmployee;
             FormCanEdit = admin.CanEditEmployee;
             FormCanDelete = admin.CanDeleteEmployee;
-
             FormCanViewLocationMap = admin.CanViewLocationMap;
             FormCanManageLocations = admin.CanManageLocations;
             NotifyStateChanged();
         }
+
+        // لغو حالت ویرایش و پاکسازی کامل مقادیر فرم
         public void CancelEdit()
         {
             IsEditMode = false;
             ClearForm();
             NotifyStateChanged();
         }
-        // حذف حساب کاربری مدیر غیر ارشد از دیتابیس به همراه پاکسازی فیزیکی تصویر پروفایل او از دیسک سرور
+
+        // حذف قطعی حساب مدیر غیرارشد با تایید مجوز سوپر ادمین و پاکسازی فایل تصویر او
         public async Task DeleteAdminAsync(int id)
         {
-            // ۱. محافظت اول: ادمین جاری سیستم نباید بتواند حساب کاربری خودش را حذف کند
-            if (_dbContext == null || (CurrentOnlineAdmin != null && CurrentOnlineAdmin.Id == id)) return;
+            // جلوگیری از حذف حساب کاربری خود ادمین آنلاین
+            if (CurrentOnlineAdmin != null && CurrentOnlineAdmin.Id == id) return;
 
-            // واکشی رکورد مدیر هدف از جدول ادمین‌ها
-            var admin = await _dbContext.Admins.FirstOrDefaultAsync(a => a.Id == id);
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-            // ۲. محافظت دوم: هیچ سوپر ادمینی نباید از سیستم حذف شود
+            // راستی‌آزمایی مجوز سوپر ادمین پیش از حذف رکورد
+            if (await VerifySuperAdminInDbAsync(db) == null) return;
+
+            var admin = await db.Admins.FirstOrDefaultAsync(a => a.Id == id);
             if (admin != null && !admin.IsSuperAdmin)
             {
-                // نگهداری مسیر تصویر پروفایل مدیر جهت حذف فیزیکی پس از پاک شدن رکورد از دیتابیس
                 string? adminImageToDelete = admin.ImagePath;
 
-                // حذف رکورد مدیر از دیتابیس و ثبت نهایی تغییرات
-                _dbContext.Admins.Remove(admin);
-                await _dbContext.SaveChangesAsync();
-
-                // حذف فایل تصویر پروفایل مدیر از پوشه wwwroot/uploads/admins
+                // حذف رکورد از دیتابیس و حذف فیزیکی فایل تصویر پروفایل از سرور
+                db.Admins.Remove(admin);
+                await db.SaveChangesAsync();
                 _imageStorage.DeleteImageFile(adminImageToDelete);
             }
 
-            // بارگذاری مجدد لیست مدیران جهت به‌روزرسانی جدول رابط کاربری
             await LoadAdminsDataAsync();
         }
-
-
+        // پاکسازی کامل متغیرهای موقت فرم ثبت و ویرایش ادمین
         private void ClearForm()
         {
             FormAdminUsername = string.Empty;
@@ -609,46 +682,48 @@ namespace sqlite_web.Services
             FormCanViewLocationMap = false;
             FormCanManageLocations = false;
         }
+
+        // پر کردن اطلاعات ادمین احراز هویت شده در وضعیت جاری نشست
         private void FillAdminData(AdminUser admin)
         {
             CurrentOnlineAdmin = admin;
             IsAuthorized = true;
         }
-        // پاکسازی وضعیت ادمین آنلاین و بازنشانی پرچم نشست مرورگر
+
+        // بازنشانی کامل نشست و پرچم‌های امنیتی هنگام خروج یا انقضای سشن
         private void Reset()
         {
             CurrentOnlineAdmin = null;
             IsAuthorized = false;
             _hasLoggedOnlineSession = false;
         }
-        /// متد آسنکرون بارگذاری یا ساخت پیش‌فرض تنظیمات کاری از بانک اطلاعاتی SQLite با ایمنی کامل
+
+        // بارگذاری ایزوله تنظیمات قوانین کاری از دیتابیس یا ساخت مقدار پیش‌فرض در اولین اجرا
         public async Task LoadWorkSettingsAsync()
         {
-            if (_dbContext == null) return;
-
             try
             {
-                var settings = await _dbContext.Set<WorkSettings>().FirstOrDefaultAsync();
+                using var scope = _scopeFactory.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+                var settings = await db.Set<WorkSettings>().FirstOrDefaultAsync();
                 if (settings == null)
                 {
-                    // ایجاد رکورد پیش‌فرض در اولین اجرای سیستم
                     settings = new WorkSettings
                     {
                         RegularStartTime = "07:00",
                         RegularEndTime = "17:30",
                         OffDaysOfWeek = "Saturday,Sunday",
-                        DeficitThresholdMinutes = 15 // مقدار پیش‌فرض آستانه تهاتر کسری کار
+                        DeficitThresholdMinutes = 15
                     };
-                    _dbContext.Set<WorkSettings>().Add(settings);
-                    await _dbContext.SaveChangesAsync();
+                    db.Set<WorkSettings>().Add(settings);
+                    await db.SaveChangesAsync();
                 }
                 CurrentSettings = settings;
             }
             catch (Exception ex)
             {
-                // 🟢 گارد امنیتی: اگر جدول دیتابیس مایگریشن نداشت، مقدار پیش‌فرض را در رم مقداردهی کن تا کل پنل قطع نشود
                 Console.WriteLine($"⚠️ هشدار دیتابیس در تنظیمات: {ex.Message}");
-
                 CurrentSettings = new WorkSettings
                 {
                     RegularStartTime = "07:00",
@@ -662,34 +737,40 @@ namespace sqlite_web.Services
                 NotifyStateChanged();
             }
         }
-        // به‌روزرسانی پارامترهای ساعت کاری، وضعیت اضافه کاری، تعطیلات هفتگی و تعطیلات خاص
-        public async Task<bool> SaveWorkSettingsAsync(string startTime, string endTime, List<string> offDays, bool enableOvertime = true, List<string>? specialHolidays = null)
+
+        // ذخیره تنظیمات قوانین کاری در دیتابیس همراه با راستی‌آزمایی مجوز سوپر ادمین
+        public async Task<bool> SaveWorkSettingsAsync(
+            string startTime,
+            string endTime,
+            List<string> offDays,
+            bool enableOvertime = true,
+            List<string>? specialHolidays = null)
         {
-            if (_dbContext == null) return false;
             try
             {
-                // واکشی رکورد تنظیمات از دیتابیس
-                var settings = await _dbContext.Set<WorkSettings>().FirstOrDefaultAsync();
+                using var scope = _scopeFactory.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+                // قفل امنیتی: تنها سوپر ادمین مجاز به تغییر قوانین ساعت کاری و تعطیلات است
+                if (await VerifySuperAdminInDbAsync(db) == null)
+                    return false;
+
+                var settings = await db.Set<WorkSettings>().FirstOrDefaultAsync();
                 if (settings != null)
                 {
-                    // ثبت ساعت شروع، پایان و روزهای تعطیل هفته
                     settings.RegularStartTime = startTime;
                     settings.RegularEndTime = endTime;
                     settings.OffDaysOfWeek = string.Join(",", offDays);
-
-                    // ذخیره وضعیت اضافه کاری و آستانه تهاتر
                     settings.EnableOvertimeCalculation = enableOvertime;
                     settings.DeficitThresholdMinutes = CurrentSettings.DeficitThresholdMinutes;
 
-                    // ذخیره لیست روزهای تعطیل خاص در صورت ارسال
                     if (specialHolidays != null)
                     {
                         settings.SpecialHolidays = string.Join(",", specialHolidays);
                     }
 
-                    // ثبت تغییرات در دیتابیس و به‌روزرسانی وضعیت برنامه
-                    _dbContext.Set<WorkSettings>().Update(settings);
-                    await _dbContext.SaveChangesAsync();
+                    db.Set<WorkSettings>().Update(settings);
+                    await db.SaveChangesAsync();
                     CurrentSettings = settings;
                     NotifyStateChanged();
                     return true;
@@ -698,13 +779,12 @@ namespace sqlite_web.Services
             }
             catch (Exception ex)
             {
-                // ثبت خطای احتمالی در سرویس لاگ خطاها
                 await _errorLogger.LogBackendErrorAsync("AdminStateService.SaveWorkSettingsAsync", ex, CurrentOnlineAdmin?.Id, adminUsername);
                 return false;
             }
         }
 
-        // ثبت مستقیم رویدادهای امنیتی (ورود، خروج، انقضای توکن و مسدودسازی) در جدول تاریخچه اعلانات سرور
+        // ثبت ایزوله رویدادهای امنیتی (ورود، خروج، انقضای توکن و مسدودی) در جدول اعلانات سرور
         private async Task RecordSecurityLogAsync(
             string subCategory,
             string messageKey,
@@ -713,16 +793,18 @@ namespace sqlite_web.Services
             int? actorAdminId = null,
             string actorAdminUsername = "System")
         {
-            if (_dbContext == null) return;
             try
             {
+                using var scope = _scopeFactory.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
                 var pCal = new sqlite_web.Components.Models.Calendar.PCalendar { CurrentLanguage = "fa" };
                 var template = pCal.Translate(messageKey);
                 var formattedMsg = (args != null && args.Length > 0) ? string.Format(template, args) : template;
                 var cleanMsg = System.Text.RegularExpressions.Regex.Replace(formattedMsg, "<.*?>", string.Empty);
                 var now = DateTime.Now;
 
-                _dbContext.AdminNotificationLogs.Add(new AdminNotificationLog
+                db.AdminNotificationLogs.Add(new AdminNotificationLog
                 {
                     Category = "Security",
                     SubCategory = subCategory,
@@ -740,32 +822,35 @@ namespace sqlite_web.Services
                     EmployeePhone = "-"
                 });
 
-                await _dbContext.SaveChangesAsync();
+                await db.SaveChangesAsync();
             }
             catch { }
         }
 
+        // ارسال رویداد تغییر وضعیت به تمامی کامپوننت‌های مشترک
         private void NotifyStateChanged() => OnChange?.Invoke();
-        // ارسال سیگنال به‌روزرسانی به تمام کامپوننت‌های متصل (مانند هدر لایوت) جهت بازرندر آنی رابط کاربری
+
+        // ارسال سیگنال بازرندر آنی به هدر و لایوت‌های متصل
         public void RefreshUIState() => OnChange?.Invoke();
-        // واکشی اطلاعات زنده یک مدیر از دیتابیس بر اساس شناسه یا نام کاربری برای نمایش در ماژول پروفایل
+
+        // واکشی ایزوله اطلاعات زنده یک مدیر از دیتابیس جهت نمایش در ماژول پروفایل
         public async Task<AdminUser?> GetAdminProfileByIdOrUsernameAsync(int? adminId, string? username = null)
         {
-            if (_dbContext == null) return null;
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
             if (adminId.HasValue && adminId.Value > 0)
             {
-                return await _dbContext.Admins.AsNoTracking().FirstOrDefaultAsync(a => a.Id == adminId.Value);
+                return await db.Admins.AsNoTracking().FirstOrDefaultAsync(a => a.Id == adminId.Value);
             }
 
             if (!string.IsNullOrWhiteSpace(username))
             {
-                return await _dbContext.Admins.AsNoTracking()
+                return await db.Admins.AsNoTracking()
                     .FirstOrDefaultAsync(a => a.Username.ToLower() == username.Trim().ToLower());
             }
 
             return null;
         }
-
     }
 }

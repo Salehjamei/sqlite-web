@@ -35,20 +35,20 @@ namespace sqlite_web.Services
         public string ErrorKey { get; set; } = string.Empty;
     }
 
-    /// <summary>
-    /// سرویس مرکزی دریافت GPS دستگاه، محاسبه فاصله جغرافیایی، مدیریت مکان‌ها و اعتبارسنجی محدوده مجاز پرسنل
-    /// </summary>
-    public class GeoLocationService
+    // سرویس مرکزی دریافت GPS، محاسبه فاصله جغرافیایی، مدیریت مکان‌ها و اعتبارسنجی محدوده مجاز پرسنل (متصل به کلاس پایه امنیتی)
+    public class GeoLocationService : BaseSecureService
     {
-        // تزریق کارخانه ساخت اسکوپ دیتابیس جهت اجرای ایزوله کوئری‌ها بدون تداخل DbContext
-        private readonly IServiceScopeFactory _scopeFactory;
-
-        // تزریق سرویس ارتباط با جاوااسکریپت مرورگر جهت خواندن GPS دستگاه
+        // تزریق سرویس ارتباط با جاوااسکریپت مرورگر جهت خواندن مختصات GPS دستگاه
         private readonly IJSRuntime _jsRuntime;
 
-        public GeoLocationService(IServiceScopeFactory scopeFactory, IJSRuntime jsRuntime)
+        // سازنده سرویس و ارسال وابستگی‌های زیرساختی به کلاس پایه امنیتی BaseSecureService
+        public GeoLocationService(
+            IServiceScopeFactory scopeFactory,
+            NotificationLogService notificationLogService,
+            SystemErrorLoggerService errorLogger,
+            IJSRuntime jsRuntime)
+            : base(scopeFactory, notificationLogService, errorLogger)
         {
-            _scopeFactory = scopeFactory;
             _jsRuntime = jsRuntime;
         }
 
@@ -57,11 +57,13 @@ namespace sqlite_web.Services
         {
             try
             {
+                // فراخوانی تابع جاوااسکریپت مرورگر جهت دریافت طول و عرض جغرافیایی دستگاه
                 var result = await _jsRuntime.InvokeAsync<DeviceLocationResult>("getDeviceLocation");
                 return result ?? new DeviceLocationResult { Success = false, ErrorCode = "UNKNOWN" };
             }
             catch
             {
+                // بازگرداندن وضعیت ناموفق در صورت بروز خطا در دسترسی مرورگر
                 return new DeviceLocationResult { Success = false, ErrorCode = "JS_ERROR" };
             }
         }
@@ -69,6 +71,7 @@ namespace sqlite_web.Services
         // محاسبه فاصله دقیق بین دو نقطه جغرافیایی بر حسب متر (فرمول استاندارد Haversine)
         public double CalculateDistanceMeters(double lat1, double lon1, double lat2, double lon2)
         {
+            // شعاع متوسط کره زمین بر حسب متر
             const double R = 6371000;
             double dLat = (lat2 - lat1) * Math.PI / 180.0;
             double dLon = (lon2 - lon1) * Math.PI / 180.0;
@@ -84,6 +87,7 @@ namespace sqlite_web.Services
         // بررسی مجاز بودن تردد کارمند در موقعیت فعلی با توجه به مکان‌های فعال و دسته‌بندی سه‌سطحی کارمند
         public async Task<LocationValidationResult> ValidateEmployeeLocationAsync(Employee? employee)
         {
+            // ایجاد اسکوپ مستقل دیتابیس جهت خواندن لیست مکان‌های مجاز فعال
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
@@ -124,6 +128,7 @@ namespace sqlite_web.Services
                 (loc.AllowedSubCategory2Id == null || loc.AllowedSubCategory2Id == employee?.SubCategory2Id)
             ).ToList();
 
+            // جلوگیری از تردد در صورت نبود هیچ مکان مجاز مرتبط با گروه شغلی کارمند
             if (!eligibleLocations.Any())
             {
                 return new LocationValidationResult
@@ -153,6 +158,7 @@ namespace sqlite_web.Services
                 }
             }
 
+            // بازگرداندن خطای خارج از محدوده بودن همراه با کمترین فاصله محاسبه‌شده
             return new LocationValidationResult
             {
                 IsAllowed = false,
@@ -174,15 +180,18 @@ namespace sqlite_web.Services
         {
             try
             {
+                // ایجاد اسکوپ مستقل دیتابیس جهت ذخیره لاگ مکانی
                 using var scope = _scopeFactory.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
+                // ترجمه پیام اعلان و حذف تگ‌های HTML جهت ذخیره متن خالص
                 var pCal = new sqlite_web.Components.Models.Calendar.PCalendar { CurrentLanguage = "fa" };
                 var template = pCal.Translate(messageKey);
                 var formattedMsg = (args != null && args.Length > 0) ? string.Format(template, args) : template;
                 var cleanMsg = System.Text.RegularExpressions.Regex.Replace(formattedMsg, "<.*?>", string.Empty);
                 var now = DateTime.Now;
 
+                // افزودن رکورد جدید به جدول تاریخچه اعلانات مدیریتی
                 db.AdminNotificationLogs.Add(new AdminNotificationLog
                 {
                     Category = "Location",
@@ -214,6 +223,7 @@ namespace sqlite_web.Services
         {
             if (string.IsNullOrWhiteSpace(locationName)) return null;
 
+            // ایجاد اسکوپ مستقل دیتابیس جهت خواندن مشخصات مکان
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
@@ -225,6 +235,7 @@ namespace sqlite_web.Services
         // واکشی لیست کامل مکان‌های جغرافیایی مجاز همراه با اطلاعات دسته‌بندی‌های متصل به صورت ایزوله
         public async Task<List<AllowedLocation>> GetAllAllowedLocationsAsync()
         {
+            // ایجاد اسکوپ مستقل دیتابیس جهت بارگذاری مکان‌ها و دسته‌بندی‌های مرتبط
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
@@ -236,23 +247,34 @@ namespace sqlite_web.Services
                 .OrderByDescending(l => l.Id)
                 .ToListAsync();
         }
-
-        // افزودن دسته‌بندی جدید در یکی از سه سطح درخت دسته‌بندی پرسنل به صورت ایزوله
-        public async Task AddPersonnelCategoryAsync(string title, int level, int? parentId)
+        // افزودن دسته‌بندی جدید در یکی از سه سطح درخت دسته‌بندی پرسنل همراه با راستی‌آزمایی مجوز ManageLocations
+        public async Task<bool> AddPersonnelCategoryAsync(string title, int level, int? parentId, int? actorAdminId = null)
         {
-            using var scope = _scopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            // اجرای ایمن عملیات در اسکوپ مستقل دیتابیس تنها پس از تایید سطح دسترسی مدیریت مکان‌ها در کلاس پایه
+            var (authorized, success) = await ExecuteAuthorizedAsync(
+                actorAdminId,
+                AdminPermissionType.ManageLocations,
+                async (db, _) =>
+                {
+                    // ساخت و افزودن گره دسته‌بندی جدید در سطح مشخص‌شده (۱، ۲ یا ۳)
+                    db.PersonelCategorys.Add(new PersonnelCategory
+                    {
+                        Title = title,
+                        Level = level,
+                        ParentId = parentId
+                    });
 
-            db.PersonelCategorys.Add(new PersonnelCategory
-            {
-                Title = title,
-                Level = level,
-                ParentId = parentId
-            });
-            await db.SaveChangesAsync();
+                    // ذخیره نهایی دسته‌بندی جدید در دیتابیس
+                    await db.SaveChangesAsync();
+                    return true;
+                },
+                sourceLocation: "GeoLocationService.AddPersonnelCategoryAsync");
+
+            // بازگرداندن نتیجه نهایی تنها در صورت تایید مجوز و موفقیت ذخیره
+            return authorized && success;
         }
 
-        // ذخیره مکان مجاز جدید یا ویرایش مشخصات مکان موجود در دیتابیس به صورت ایزوله
+        // ذخیره مکان مجاز جدید یا ویرایش مشخصات مکان موجود همراه با راستی‌آزمایی مجوز ManageLocations
         public async Task<bool> SaveOrUpdateAllowedLocationAsync(
             int? editingId,
             string name,
@@ -262,83 +284,115 @@ namespace sqlite_web.Services
             bool isActive,
             int? mainCatId,
             int? sub1CatId,
-            int? sub2CatId)
+            int? sub2CatId,
+            int? actorAdminId = null)
         {
-            using var scope = _scopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-            if (editingId.HasValue && editingId.Value > 0)
-            {
-                var existing = await db.AllowedLocations.FirstOrDefaultAsync(l => l.Id == editingId.Value);
-                if (existing == null) return false;
-
-                existing.Name = name;
-                existing.Latitude = latitude;
-                existing.Longitude = longitude;
-                existing.RadiusMeters = radiusMeters;
-                existing.IsActive = isActive;
-                existing.AllowedMainCategoryId = mainCatId;
-                existing.AllowedSubCategory1Id = sub1CatId;
-                existing.AllowedSubCategory2Id = sub2CatId;
-
-                db.AllowedLocations.Update(existing);
-            }
-            else
-            {
-                db.AllowedLocations.Add(new AllowedLocation
+            // اجرای ایمن عملیات ثبت یا ویرایش مکان در اسکوپ ایزوله پس از تایید مجوز ManageLocations
+            var (authorized, success) = await ExecuteAuthorizedAsync(
+                actorAdminId,
+                AdminPermissionType.ManageLocations,
+                async (db, _) =>
                 {
-                    Name = name,
-                    Latitude = latitude,
-                    Longitude = longitude,
-                    RadiusMeters = radiusMeters,
-                    IsActive = isActive,
-                    AllowedMainCategoryId = mainCatId,
-                    AllowedSubCategory1Id = sub1CatId,
-                    AllowedSubCategory2Id = sub2CatId
-                });
-            }
+                    // حالت اول: ویرایش مشخصات و محدوده یک مکان جغرافیایی موجود
+                    if (editingId.HasValue && editingId.Value > 0)
+                    {
+                        var existing = await db.AllowedLocations.FirstOrDefaultAsync(l => l.Id == editingId.Value);
+                        if (existing == null) return false;
 
-            await db.SaveChangesAsync();
-            return true;
+                        // به‌روزرسانی نام، مختصات مرکز، شعاع مجاز، وضعیت فعال و محدودیت دسته‌بندی‌ها
+                        existing.Name = name;
+                        existing.Latitude = latitude;
+                        existing.Longitude = longitude;
+                        existing.RadiusMeters = radiusMeters;
+                        existing.IsActive = isActive;
+                        existing.AllowedMainCategoryId = mainCatId;
+                        existing.AllowedSubCategory1Id = sub1CatId;
+                        existing.AllowedSubCategory2Id = sub2CatId;
+
+                        db.AllowedLocations.Update(existing);
+                    }
+                    // حالت دوم: ایجاد یک مکان جغرافیایی مجاز جدید در دیتابیس
+                    else
+                    {
+                        db.AllowedLocations.Add(new AllowedLocation
+                        {
+                            Name = name,
+                            Latitude = latitude,
+                            Longitude = longitude,
+                            RadiusMeters = radiusMeters,
+                            IsActive = isActive,
+                            AllowedMainCategoryId = mainCatId,
+                            AllowedSubCategory1Id = sub1CatId,
+                            AllowedSubCategory2Id = sub2CatId
+                        });
+                    }
+
+                    // ذخیره نهایی تغییرات مکان در دیتابیس
+                    await db.SaveChangesAsync();
+                    return true;
+                },
+                sourceLocation: "GeoLocationService.SaveOrUpdateAllowedLocationAsync");
+
+            return authorized && success;
         }
 
-        // حذف قطعی یک مکان مجاز از دیتابیس به صورت ایزوله
-        public async Task<bool> DeleteAllowedLocationAsync(int locationId)
+        // حذف قطعی یک مکان مجاز از دیتابیس همراه با راستی‌آزمایی مجوز ManageLocations در کلاس پایه
+        public async Task<bool> DeleteAllowedLocationAsync(int locationId, int? actorAdminId = null)
         {
-            using var scope = _scopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            // اجرای عملیات حذف مکان تنها پس از تایید سطح دسترسی مدیر در دیتابیس
+            var (authorized, success) = await ExecuteAuthorizedAsync(
+                actorAdminId,
+                AdminPermissionType.ManageLocations,
+                async (db, _) =>
+                {
+                    // جستجوی مکان هدف بر اساس شناسه
+                    var loc = await db.AllowedLocations.FirstOrDefaultAsync(l => l.Id == locationId);
+                    if (loc == null) return false;
 
-            var loc = await db.AllowedLocations.FirstOrDefaultAsync(l => l.Id == locationId);
-            if (loc == null) return false;
+                    // حذف مکان از جدول مکان‌های مجاز و ذخیره تراکنش
+                    db.AllowedLocations.Remove(loc);
+                    await db.SaveChangesAsync();
+                    return true;
+                },
+                sourceLocation: "GeoLocationService.DeleteAllowedLocationAsync");
 
-            db.AllowedLocations.Remove(loc);
-            await db.SaveChangesAsync();
-            return true;
+            return authorized && success;
         }
 
-        // حذف قطعی یک دسته‌بندی و پاکسازی ارجاع‌های آن از پرونده‌های پرسنل مرتبط به صورت ایزوله
-        public async Task<bool> DeletePersonnelCategoryAsync(int categoryId)
+        // حذف قطعی یک دسته‌بندی و پاکسازی ارجاع‌های آن از پرونده‌های پرسنل همراه با تایید مجوز ManageLocations
+        public async Task<bool> DeletePersonnelCategoryAsync(int categoryId, int? actorAdminId = null)
         {
-            using var scope = _scopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            // اجرای ایمن حذف دسته‌بندی و پاکسازی پرونده‌های متصل پس از تایید مجوز ManageLocations
+            var (authorized, success) = await ExecuteAuthorizedAsync(
+                actorAdminId,
+                AdminPermissionType.ManageLocations,
+                async (db, _) =>
+                {
+                    // جستجوی دسته‌بندی هدف بر اساس شناسه
+                    var cat = await db.PersonelCategorys.FirstOrDefaultAsync(c => c.Id == categoryId);
+                    if (cat == null) return false;
 
-            var cat = await db.PersonelCategorys.FirstOrDefaultAsync(c => c.Id == categoryId);
-            if (cat == null) return false;
+                    // واکشی تمام پرسنلی که به این دسته‌بندی متصل هستند جهت آزادسازی ارجاع آن‌ها
+                    var relatedEmps = await db.Employees
+                        .Where(e => e.MainCategoryId == cat.Id || e.SubCategory1Id == cat.Id || e.SubCategory2Id == cat.Id)
+                        .ToListAsync();
 
-            var relatedEmps = await db.Employees
-                .Where(e => e.MainCategoryId == cat.Id || e.SubCategory1Id == cat.Id || e.SubCategory2Id == cat.Id)
-                .ToListAsync();
+                    // پاکسازی شناسه دسته‌بندی حذف‌شده از سطوح مربوطه در پرونده پرسنل
+                    foreach (var e in relatedEmps)
+                    {
+                        if (e.MainCategoryId == cat.Id) e.MainCategoryId = null;
+                        if (e.SubCategory1Id == cat.Id) e.SubCategory1Id = null;
+                        if (e.SubCategory2Id == cat.Id) e.SubCategory2Id = null;
+                    }
 
-            foreach (var e in relatedEmps)
-            {
-                if (e.MainCategoryId == cat.Id) e.MainCategoryId = null;
-                if (e.SubCategory1Id == cat.Id) e.SubCategory1Id = null;
-                if (e.SubCategory2Id == cat.Id) e.SubCategory2Id = null;
-            }
+                    // حذف دسته‌بندی از جدول و ذخیره نهایی تغییرات
+                    db.PersonelCategorys.Remove(cat);
+                    await db.SaveChangesAsync();
+                    return true;
+                },
+                sourceLocation: "GeoLocationService.DeletePersonnelCategoryAsync");
 
-            db.PersonelCategorys.Remove(cat);
-            await db.SaveChangesAsync();
-            return true;
+            return authorized && success;
         }
     }
 }

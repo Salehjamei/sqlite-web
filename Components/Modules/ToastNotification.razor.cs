@@ -12,9 +12,13 @@ using System.Threading.Tasks;
 
 namespace sqlite_web.Components.Modules
 {
+    // ماژول نمایش بنر اعلان شیشه‌ای چندزبانه و ثبت ایزوله رویدادها در تاریخچه اعلانات سرور
     public partial class ToastNotification : ComponentBase, IDisposable
     {
-        [Inject] public AppDbContext DbContext { get; set; } = default!;
+        // تزریق سرویس مرکزی و ایزوله تاریخچه اعلانات به جای DbContext مستقیم جهت جلوگیری از خطای هم‌زمانی
+        [Inject] public NotificationLogService NotificationSvc { get; set; } = default!;
+
+        // تزریق سرویس لاگر مرکزی جهت ثبت خطاهای احتمالی در فرآیند ذخیره‌سازی اعلان
         [Inject] public SystemErrorLoggerService ErrorLogger { get; set; } = default!;
 
         [Parameter] public List<AppBaseComponent.ToastItemModel> Items { get; set; } = new();
@@ -38,9 +42,10 @@ namespace sqlite_web.Components.Modules
 
         private Timer? _liveTimer;
 
-        // بازسازی متن ترجمه‌شده برای هر آیتم اعلان در صف
+        // بازسازی متن ترجمه‌شده و قالب‌بندی‌شده HTML برای هر آیتم اعلان در صف نمایش
         protected string GetItemHtmlMessage(AppBaseComponent.ToastItemModel item)
         {
+            // در صورت وجود کلید ترجمه چندزبانه، متن قالب از دیکشنری واکشی و با آرگومان‌ها ترکیب می‌شود
             if (!string.IsNullOrEmpty(item.MessageKey))
             {
                 var template = CalendarManager.Translate(item.MessageKey);
@@ -51,17 +56,21 @@ namespace sqlite_web.Components.Modules
             return item.Message;
         }
 
+        // پایش پارامترهای ورودی و ذخیره ایزوله اعلان‌های جدید در دیتابیس از طریق NotificationLogService
         protected override async Task OnParametersSetAsync()
         {
             if (Items != null && Items.Any())
             {
+                // اطمینان از فعال بودن تایمر به‌روزرسانی زمان نسبی کارت‌های اعلان
                 EnsureLiveTimerStarted();
 
-                if (SaveToDatabase && DbContext != null)
+                // بررسی فعال بودن ذخیره‌سازی در دیتابیس و وجود سرویس اعلانات
+                if (SaveToDatabase && NotificationSvc != null)
                 {
                     var unsavedItems = Items.Where(i => !i.IsSavedToDb).ToList();
                     foreach (var item in unsavedItems)
                     {
+                        // علامت‌گذاری آیتم به عنوان ذخیره‌شده جهت جلوگیری از ثبت تکراری در رندرهای بعدی
                         item.IsSavedToDb = true;
                         try
                         {
@@ -70,7 +79,8 @@ namespace sqlite_web.Components.Modules
                                 ? JsonSerializer.Serialize(item.MessageArgs)
                                 : null;
 
-                            DbContext.AdminNotificationLogs.Add(new AdminNotificationLog
+                            // ارسال رکورد اعلان جدید به سرویس مرکزی اعلانات جهت ذخیره ایزوله در دیتابیس
+                            await NotificationSvc.AddLogAsync(new AdminNotificationLog
                             {
                                 Category = item.Category,
                                 SubCategory = item.SubCategory,
@@ -93,18 +103,21 @@ namespace sqlite_web.Components.Modules
                         }
                         catch (Exception ex)
                         {
+                            // ثبت خطای احتمالی ذخیره‌سازی اعلان در سرویس لاگر مرکزی سرور
                             await ErrorLogger.LogBackendErrorAsync("ToastNotification.SaveLog", ex, AdminId, AdminUsername, item.TargetEmployee, CurrentLanguage);
                         }
                     }
 
+                    // به‌روزرسانی آنی عدد نشانگر اعلانات خوانده‌نشده در هدر برنامه پس از ذخیره رکوردهای جدید
                     if (unsavedItems.Any())
                     {
-                        await DbContext.SaveChangesAsync();
+                        await NotificationSvc.RefreshUnreadCountAsync();
                     }
                 }
             }
         }
 
+        // راه‌اندازی تایمر ۱۰ ثانیه‌ای جهت به‌روزرسانی زنده برچسب «چند دقیقه پیش» روی کارت‌های اعلان
         private void EnsureLiveTimerStarted()
         {
             if (_liveTimer != null) return;
@@ -120,7 +133,7 @@ namespace sqlite_web.Components.Modules
             }, null, 10000, 10000);
         }
 
-        // محاسبه ترکیبی زمان سپری‌شده از لحظه نمایش اعلان (روز، ساعت و دقیقه تا بی‌نهایت روز)
+        // محاسبه ترکیبی زمان سپری‌شده از لحظه نمایش اعلان (روز، ساعت و دقیقه) متناسب با زبان فعال
         protected string GetRelativeTimeText(DateTime shownAt)
         {
             var diff = DateTime.Now - shownAt;
@@ -147,8 +160,7 @@ namespace sqlite_web.Components.Modules
             return $"{combined} {CalendarManager.Translate("PCal_Time_AgoSuffix")}";
         }
 
-
-        // بستن دستی یک اعلان و بالا رفتن خودکار اعلان‌های زیرین
+        // بستن دستی یک اعلان از صفحه و بالا رفتن خودکار کارت‌های زیرین
         protected async Task RemoveToastItemAsync(Guid itemId)
         {
             var item = Items?.FirstOrDefault(t => t.Id == itemId);
@@ -164,6 +176,7 @@ namespace sqlite_web.Components.Modules
             }
         }
 
+        // آزادسازی تایمر هنگام خروج از کامپوننت
         public void Dispose() => _liveTimer?.Dispose();
     }
 }
