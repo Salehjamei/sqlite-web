@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using sqlite_web;
 using sqlite_web.Components;
+using sqlite_web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -35,6 +36,7 @@ builder.Services.AddScoped<sqlite_web.Services.NotificationLogService>();
 // ثبت سرویس مرکزی ثبت خطاهای سیستمی و سروری در جدول اعلانات
 builder.Services.AddSingleton<sqlite_web.Services.SystemErrorLoggerService>();
 
+builder.Services.AddScoped<EmployeeFinancialService>();
 
 var app = builder.Build();
 // شکار سراسری خطاهای پیش‌بینی‌نشده سرور و ثبت آنی در تاریخچه اعلانات سوپر ادمین

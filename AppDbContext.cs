@@ -22,6 +22,21 @@ namespace sqlite_web
         public DbSet<PersonnelCategory> PersonelCategorys { get; set; }
         public DbSet<AllowedLocation> AllowedLocations { get; set; }
         public DbSet<DailyWorkSummary> DailyWorkSummaries { get; set; }
+        // جدول اسناد قطعی کارکرد ماهانه پرسنل (یکتا برای هر ماه)
+        public DbSet<MonthlyTimesheetArchive> MonthlyTimesheetArchives { get; set; } = default!;
+
+        // جدول تراکنش‌های مالی، مساعده، بدهی و پرداخت حقوق پرسنل
+        public DbSet<EmployeeFinancialTransaction> EmployeeFinancialTransactions { get; set; } = default!;
+
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            base.OnModelCreating(modelBuilder);
+
+            // تضمین ثبت فقط یک سند کارکرد قطعی به ازای هر کارمند در هر سال، ماه و تقویم
+            modelBuilder.Entity<MonthlyTimesheetArchive>()
+                .HasIndex(a => new { a.EmployeeId, a.TargetYear, a.TargetMonth, a.CalendarType })
+                .IsUnique();
+        }
 
     }
 }

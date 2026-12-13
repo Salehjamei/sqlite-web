@@ -1222,6 +1222,275 @@ namespace sqlite_web.Services
             // بازگرداندن نتیجه نهایی تنها در صورت تایید مجوز امنیتی و موفقیت کامل عملیات
             return authorized && success;
         }
+        // مدل جامع نگهداری وضعیت مالی و سند قطعی ماهانه یک کارمند
+        public class EmployeeMonthFinancialOverview
+        {
+            public MonthlyTimesheetArchive? ExistingArchive { get; set; }
+            public decimal CurrentTotalCompanyDebt { get; set; }
+            public decimal MonthAdvancesTaken { get; set; }
+            public decimal MonthDebtRepaid { get; set; }
+            public decimal MonthSalaryPaid { get; set; }
+            public List<EmployeeFinancialTransaction> MonthTransactions { get; set; } = new();
+        }
 
+        /// <summary>
+        /// مجموعه متدهای واکشی سند قطعی ماهانه، وضعیت بدهی/مساعده و ثبت یا ویرایش تک‌سند ماهانه و مالی
+               // واکشی سند قطعی ماهانه و محاسبه دقیق وضعیت بدهی، مساعده و حقوق کارمند تا پایان ماه انتخاب‌شده
+        // واکشی سند قطعی ماهانه و محاسبه کل بدهی جاری کارمند در سیستم همراه با ارقام مالی ماه انتخاب‌شده
+        public async Task<EmployeeMonthFinancialOverview> GetEmployeeMonthFinancialOverviewAsync(
+            int employeeId,
+            int targetYear,
+            int targetMonth,
+            string calendarType)
+        {
+            // ایجاد اسکوپ ایزوله دیتابیس جهت جلوگیری از تداخل هم‌زمانی DbContext در Blazor
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            // ساخت شیء خروجی برای نگهداری گزارش مالی و سند قطعی ماه
+            var overview = new EmployeeMonthFinancialOverview();
+
+            // جستجوی سند قطعی ثبت‌شده برای این کارمند در سال، ماه و تقویم انتخاب‌شده
+            overview.ExistingArchive = await db.MonthlyTimesheetArchives
+                .AsNoTracking()
+                .FirstOrDefaultAsync(a => a.EmployeeId == employeeId
+                                       && a.TargetYear == targetYear
+                                       && a.TargetMonth == targetMonth
+                                       && a.CalendarType == calendarType);
+
+            // واکشی تمام تراکنش‌های مالی ثبت‌شده کارمند در کل سیستم (تا بدهی کل هرگز در ماه‌های دیگر صفر نشان داده نشود)
+            var allTransactions = await db.EmployeeFinancialTransactions
+                .AsNoTracking()
+                .Where(t => t.EmployeeId == employeeId)
+                .OrderByDescending(t => t.TransactionDate)
+                .ThenByDescending(t => t.Id)
+                .ToListAsync();
+
+            // فیلتر کردن تراکنش‌های مالی مربوط به همین سال و ماه انتخاب‌شده جهت نمایش در فرم ویرایش ماه
+            overview.MonthTransactions = allTransactions
+                .Where(t => t.TargetYear == targetYear && t.TargetMonth == targetMonth)
+                .ToList();
+
+            // محاسبه جمع مساعده‌ها و وام‌های دریافتی کارمند در همین ماه انتخاب‌شده
+            overview.MonthAdvancesTaken = overview.MonthTransactions
+                .Where(t => t.TransactionType == FinancialTransactionType.AdvanceTaken || t.TransactionType == FinancialTransactionType.CompanyLoan)
+                .Sum(t => t.Amount);
+
+            // محاسبه جمع مبالغ کسرشده از حقوق یا بازپرداخت‌شده بابت بدهی در همین ماه
+            overview.MonthDebtRepaid = overview.MonthTransactions
+                .Where(t => t.TransactionType == FinancialTransactionType.DebtRepayment)
+                .Sum(t => t.Amount);
+
+            // محاسبه خالص حقوق پرداخت‌شده در همین ماه
+            overview.MonthSalaryPaid = overview.MonthTransactions
+                .Where(t => t.TransactionType == FinancialTransactionType.MonthlySalaryPaid)
+                .Sum(t => t.Amount);
+
+            // محاسبه مجموع کل مساعده‌ها و وام‌های دریافتی کارمند در کل سیستم
+            decimal totalAllAdvances = allTransactions
+                .Where(t => t.TransactionType == FinancialTransactionType.AdvanceTaken || t.TransactionType == FinancialTransactionType.CompanyLoan)
+                .Sum(t => t.Amount);
+
+            // محاسبه مجموع کل مبالغ تسویه‌شده یا کسرشده کارمند در کل سیستم
+            decimal totalAllRepaid = allTransactions
+                .Where(t => t.TransactionType == FinancialTransactionType.DebtRepayment)
+                .Sum(t => t.Amount);
+
+            // محاسبه کل بدهی قطعی و جاری کارمند به شرکت (هرگز در ماه‌های دیگر صفر نمی‌شود)
+            overview.CurrentTotalCompanyDebt = Math.Max(0m, totalAllAdvances - totalAllRepaid);
+
+            // بازگرداندن گزارش کامل مالی و سند ماه
+            return overview;
+        }
+
+        // ثبت نهایی یا ویرایش سند قطعی کارکرد ماهانه و تسویه مالی بدون ایجاد سند تکراری در دیتابیس
+        public async Task<bool> SaveOrUpdateMonthlyArchiveAndPayrollAsync(
+            int employeeId,
+            int targetYear,
+            int targetMonth,
+            string calendarType,
+            EmployeeMonthlySheetResult currentSheet,
+            decimal approvedMonthSalary,
+            decimal newAdvanceTaken,
+            decimal debtDeductedThisMonth,
+            string? note,
+            int? adminId)
+        {
+            // اجرای ایمن تراکنش در اسکوپ ایزوله دیتابیس با راستی‌آزمایی مجوز EditEmployee در کلاس پایه
+            var (authorized, success) = await ExecuteAuthorizedAsync(
+                adminId,
+                AdminPermissionType.EditEmployee,
+                async (db, actorAdmin) =>
+                {
+                    // تبدیل مقادیر ساعات متنی ماهنامه به مجموع دقایق جهت نگهداری دقیق در سند
+                    int regMins = currentSheet.Days.Sum(d => d.RegularMinutes);
+                    int overMins = currentSheet.Days.Sum(d => d.OvertimeMinutes);
+                    int dedMins = currentSheet.Days.Sum(d => d.LatePenaltyDeductedMinutes + d.UnpaidAbsenceDeductedMinutes);
+
+                    // سریال‌سازی وضعیت روزهای ماه (تعطیلات، مرخصی‌ها و ساعات روزانه) برای مصون ماندن از تغییرات آینده قوانین
+                    string snapshotJson = System.Text.Json.JsonSerializer.Serialize(currentSheet.Days.Select(d => new
+                    {
+                        d.FormattedDate,
+                        d.DayName,
+                        d.IsHoliday,
+                        d.DayStatusType,
+                        d.RegularFormatted,
+                        d.OvertimeFormatted,
+                        d.LatePenaltyFormatted,
+                        d.TotalFormatted,
+                        d.AdminNote
+                    }));
+
+                    // بررسی وجود سند قبلی برای همین کارمند در همین سال، ماه و تقویم جهت جلوگیری از ثبت چند سند
+                    var archive = await db.MonthlyTimesheetArchives
+                        .FirstOrDefaultAsync(a => a.EmployeeId == employeeId
+                                               && a.TargetYear == targetYear
+                                               && a.TargetMonth == targetMonth
+                                               && a.CalendarType == calendarType);
+
+                    // ایجاد سند جدید در صورت نبود سابقه برای این ماه
+                    if (archive == null)
+                    {
+                        archive = new MonthlyTimesheetArchive
+                        {
+                            EmployeeId = employeeId,
+                            TargetYear = targetYear,
+                            TargetMonth = targetMonth,
+                            CalendarType = calendarType,
+                            CreatedAt = DateTime.Now
+                        };
+                        db.MonthlyTimesheetArchives.Add(archive);
+                    }
+
+                    // به‌روزرسانی مقادیر کارکرد قفل‌شده و یادداشت سند
+                    archive.TotalRegularMinutes = regMins;
+                    archive.TotalOvertimeMinutes = overMins;
+                    archive.TotalDeductionMinutes = dedMins;
+                    archive.WorkedDaysCount = currentSheet.WorkedDaysCount;
+                    archive.ExpectedWorkingDaysCount = currentSheet.ExpectedWorkingDaysCount;
+                    archive.AbsentDaysCount = currentSheet.AbsentDaysCount;
+                    archive.FrozenDailySnapshotJson = snapshotJson;
+                    archive.ArchiveNote = note;
+                    archive.ApprovedByAdminId = actorAdmin.Id;
+                    archive.UpdatedAt = DateTime.Now;
+
+                    // ذخیره نهایی تغییرات سند کارکرد ماهانه در دیتابیس
+                    await db.SaveChangesAsync();
+
+                    // پاکسازی تراکنش‌های مالی قبلی متصل به همین سند در صورت ویرایش مجدد سند این ماه
+                    var oldLinkedTransactions = await db.EmployeeFinancialTransactions
+                        .Where(t => t.TimesheetArchiveId == archive.Id)
+                        .ToListAsync();
+
+                    if (oldLinkedTransactions.Any())
+                    {
+                        db.EmployeeFinancialTransactions.RemoveRange(oldLinkedTransactions);
+                        await db.SaveChangesAsync();
+                    }
+
+                    // واکشی تراکنش‌های مالی کارمند فقط تا پیش از ماه انتخاب‌شده (جلوگیری از نشت بدهی ماه‌های آینده)
+                    var priorTransactions = await db.EmployeeFinancialTransactions
+                        .Where(t => t.EmployeeId == employeeId
+                                 && (t.TargetYear < targetYear || (t.TargetYear == targetYear && t.TargetMonth < targetMonth)))
+                        .ToListAsync();
+
+                    // محاسبه مجموع مساعده‌های دریافتی کارمند تا پیش از این ماه
+                    decimal priorAdvances = priorTransactions
+                        .Where(t => t.TransactionType == FinancialTransactionType.AdvanceTaken || t.TransactionType == FinancialTransactionType.CompanyLoan)
+                        .Sum(t => t.Amount);
+
+                    // محاسبه مجموع تسویه‌ها و کسورات بدهی کارمند تا پیش از این ماه
+                    decimal priorRepayments = priorTransactions
+                        .Where(t => t.TransactionType == FinancialTransactionType.DebtRepayment)
+                        .Sum(t => t.Amount);
+
+                    // محاسبه مانده بدهی واقعی کارمند پیش از شروع تراکنش‌های این ماه
+                    decimal previousDebt = Math.Max(0m, priorAdvances - priorRepayments);
+                    decimal runningDebt = previousDebt;
+
+                    // ۱. ثبت مساعده جدید دریافتی در همین ماه (در صورت بزرگتر از صفر بودن)
+                    if (newAdvanceTaken > 0)
+                    {
+                        runningDebt += newAdvanceTaken;
+                        db.EmployeeFinancialTransactions.Add(new EmployeeFinancialTransaction
+                        {
+                            EmployeeId = employeeId,
+                            TimesheetArchiveId = archive.Id,
+                            TargetYear = targetYear,
+                            TargetMonth = targetMonth,
+                            TransactionType = FinancialTransactionType.AdvanceTaken,
+                            Amount = newAdvanceTaken,
+                            RemainingDebtAfter = runningDebt,
+                            Description = note,
+                            CreatedByAdminId = actorAdmin.Id,
+                            TransactionDate = DateTime.Now
+                        });
+                    }
+
+                    // ۲. ثبت مبلغ کسرشده از حقوق بابت تسویه بدهی یا مساعده در همین ماه
+                    if (debtDeductedThisMonth > 0)
+                    {
+                        runningDebt = Math.Max(0m, runningDebt - debtDeductedThisMonth);
+                        db.EmployeeFinancialTransactions.Add(new EmployeeFinancialTransaction
+                        {
+                            EmployeeId = employeeId,
+                            TimesheetArchiveId = archive.Id,
+                            TargetYear = targetYear,
+                            TargetMonth = targetMonth,
+                            TransactionType = FinancialTransactionType.DebtRepayment,
+                            Amount = debtDeductedThisMonth,
+                            RemainingDebtAfter = runningDebt,
+                            Description = note,
+                            CreatedByAdminId = actorAdmin.Id,
+                            TransactionDate = DateTime.Now
+                        });
+                    }
+
+                    // ۳. ثبت خالص حقوق پرداخت‌شده به کارمند در این ماه (پس از کسر بدهی/مساعده)
+                    decimal netSalaryPaid = Math.Max(0m, approvedMonthSalary - debtDeductedThisMonth);
+                    if (approvedMonthSalary > 0 || netSalaryPaid > 0)
+                    {
+                        db.EmployeeFinancialTransactions.Add(new EmployeeFinancialTransaction
+                        {
+                            EmployeeId = employeeId,
+                            TimesheetArchiveId = archive.Id,
+                            TargetYear = targetYear,
+                            TargetMonth = targetMonth,
+                            TransactionType = FinancialTransactionType.MonthlySalaryPaid,
+                            Amount = netSalaryPaid,
+                            RemainingDebtAfter = runningDebt,
+                            Description = note,
+                            CreatedByAdminId = actorAdmin.Id,
+                            TransactionDate = DateTime.Now
+                        });
+                    }
+
+                    // ذخیره یکجای تراکنش‌های مالی جدید در بانک اطلاعاتی
+                    await db.SaveChangesAsync();
+
+                    // ثبت رویداد صدور یا ویرایش سند قطعی ماهانه در تاریخچه اعلانات مدیریتی
+                    var emp = await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == employeeId);
+                    string coloredEmp = $"<span style='color: #0d6efd; font-weight: 900;'>«{emp?.FullName ?? "-"}»</span>";
+                    string coloredAdmin = $"<span style='color: #dc3545; font-weight: 900;'>«{actorAdmin.Username}»</span>";
+
+                    await LogNotificationAsync(
+                        category: "Timesheet",
+                        subCategory: "MonthlyArchiveSaved",
+                        messageKey: "PCal_Notif_MonthlyArchived",
+                        args: new object[] { targetYear, targetMonth.ToString("D2"), coloredEmp, coloredAdmin },
+                        notificationType: "Success",
+                        actorAdmin: actorAdmin,
+                        targetEmployee: emp
+                    );
+
+                    return true;
+                },
+                sourceLocation: "PersonnelService.SaveOrUpdateMonthlyArchiveAndPayrollAsync");
+
+            // بازگرداندن نتیجه نهایی تنها در صورت تایید مجوز امنیتی و موفقیت کامل عملیات
+            return authorized && success;
+        }
+        /// مجموعه متدهای واکشی سند قطعی ماهانه، وضعیت بدهی/مساعده و ثبت یا ویرایش تک‌سند ماهانه و مالی
+        /// </summary>
     }
 }

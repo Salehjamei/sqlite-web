@@ -419,6 +419,115 @@ namespace sqlite_web.Migrations
                     b.ToTable("Employees");
                 });
 
+            modelBuilder.Entity("sqlite_web.Components.Models.EmployeeFinancialTransaction", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("CreatedByAdminId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("EmployeeId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("RemainingDebtAfter")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("TargetMonth")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("TargetYear")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("TimesheetArchiveId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("TransactionDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("TransactionType")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.HasIndex("TimesheetArchiveId");
+
+                    b.ToTable("EmployeeFinancialTransactions");
+                });
+
+            modelBuilder.Entity("sqlite_web.Components.Models.MonthlyTimesheetArchive", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("AbsentDaysCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("ApprovedByAdminId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ArchiveNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CalendarType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("EmployeeId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ExpectedWorkingDaysCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("FrozenDailySnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("TargetMonth")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("TargetYear")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("TotalDeductionMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("TotalOvertimeMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("TotalRegularMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("WorkedDaysCount")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId", "TargetYear", "TargetMonth", "CalendarType")
+                        .IsUnique();
+
+                    b.ToTable("MonthlyTimesheetArchives");
+                });
+
             modelBuilder.Entity("sqlite_web.Components.Models.PersonnelCategory", b =>
                 {
                     b.Property<int>("Id")
@@ -516,6 +625,34 @@ namespace sqlite_web.Migrations
                     b.Navigation("SubCategory1");
 
                     b.Navigation("SubCategory2");
+                });
+
+            modelBuilder.Entity("sqlite_web.Components.Models.EmployeeFinancialTransaction", b =>
+                {
+                    b.HasOne("sqlite_web.Components.Models.Employee", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("sqlite_web.Components.Models.MonthlyTimesheetArchive", "TimesheetArchive")
+                        .WithMany()
+                        .HasForeignKey("TimesheetArchiveId");
+
+                    b.Navigation("Employee");
+
+                    b.Navigation("TimesheetArchive");
+                });
+
+            modelBuilder.Entity("sqlite_web.Components.Models.MonthlyTimesheetArchive", b =>
+                {
+                    b.HasOne("sqlite_web.Components.Models.Employee", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Employee");
                 });
 
             modelBuilder.Entity("sqlite_web.Components.Models.PersonnelCategory", b =>

@@ -1,0 +1,102 @@
+﻿@namespace sqlite_web.Components.Modules
+
+@if (Show && CurrentSheet != null)
+{
+    bool isRtl = CurrentLanguage == "fa" || CurrentLanguage == "ar";
+
+    <div style="position: fixed !important; inset: 0; background-color: rgba(0,0,0,0.65); z-index: 99999 !important; display: flex; justify-content: center; align-items: center; padding: 15px;"
+         @onmousedown="CloseModalAsync">
+
+        <div class="modal-animation-fade theme-modal-box rounded shadow-lg w-100"
+             style="max-width: 480px; max-height: 92vh; overflow-y: auto; direction: @(isRtl ? "rtl" : "ltr"); text-align: @(isRtl ? "right" : "left");"
+             @onclick:stopPropagation
+             @onmousedown:stopPropagation>
+
+            <div class="bg-dark text-white d-flex justify-content-between align-items-center p-3 sticky-top">
+                <h6 class="m-0 fw-bold" style="font-size: 13.5px;">
+                    📌 @CalendarManager.Translate("PCal_Archive_ModalTitle") (@CalendarManager.GetDynamicMonthText(TargetYear, TargetMonth))
+                </h6>
+                <button type="button" class="btn-close btn-close-white" @onclick="CloseModalAsync"></button>
+            </div>
+
+            <div class="p-3">
+                @if (Overview?.ExistingArchive != null)
+                {
+                    <div class="alert alert-warning p-2 mb-3 fw-bold" style="font-size: 11px;">
+                        @string.Format(CalendarManager.Translate("PCal_Archive_LockedBanner"), CalendarManager.GetDynamicFormattedDate(Overview.ExistingArchive.UpdatedAt))
+                    </div>
+                }
+
+                <div class="row g-1 mb-3 text-center" style="font-size: 11px;">
+                    <div class="col-4">
+                        <div class="p-1.5 border rounded bg-light">
+                            <div class="text-muted">@CalendarManager.Translate("PCal_AdminPanel_RegularLabel")</div>
+                            <strong class="text-primary font-monospace">@CurrentSheet.TotalRegularHours</strong>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="p-1.5 border rounded bg-light">
+                            <div class="text-muted">@CalendarManager.Translate("PCal_AdminPanel_OvertimeLabel")</div>
+                            <strong class="text-warning font-monospace">@CurrentSheet.TotalOvertimeHours</strong>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="p-1.5 border rounded bg-light">
+                            <div class="text-muted">@CalendarManager.Translate("PCal_Monthly_LatePenaltyLabel")</div>
+                            <strong class="text-danger font-monospace">@CurrentSheet.TotalLatePenaltyHours</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-2">
+                    <label class="form-label fw-bold small mb-1">@CalendarManager.Translate("PCal_Fin_MonthlySalaryLabel")</label>
+                    <input type="number" step="any" class="form-control form-control-sm font-monospace fw-bold" @bind="FormApprovedSalary" />
+                </div>
+
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <label class="form-label fw-bold small mb-1">@CalendarManager.Translate("PCal_Fin_NewAdvanceLabel")</label>
+                        <input type="number" step="any" class="form-control form-control-sm font-monospace fw-bold" @bind="FormNewAdvanceTaken" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label fw-bold small mb-1">@CalendarManager.Translate("PCal_Fin_DebtPaidLabel")</label>
+                        <input type="number" step="any" class="form-control form-control-sm font-monospace fw-bold" @bind="FormDebtDeducted" />
+                    </div>
+                </div>
+
+                <div class="p-2 mb-2 border rounded bg-light d-flex flex-column gap-1" style="font-size: 11.5px;">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="fw-bold text-muted">@CalendarManager.Translate("PCal_Fin_PreviousDebtLabel")</span>
+                        <span class="badge bg-secondary font-monospace" style="font-size: 11px;">@BaseDebtBeforeThisArchive.ToString("N0")</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center border-top pt-1">
+                        <span class="fw-bold text-danger">@CalendarManager.Translate("PCal_Fin_TotalDebtLabel")</span>
+                        <strong class="text-danger font-monospace">@TotalDebtWithNewAdvance.ToString("N0")</strong>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center border-top pt-1">
+                        <span class="fw-bold text-success">@CalendarManager.Translate("PCal_Fin_NetPaidLabel")</span>
+                        <strong class="text-success font-monospace">@CalculatedNetSalaryPaid.ToString("N0")</strong>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center border-top pt-1">
+                        <span class="fw-bold text-dark">@CalendarManager.Translate("PCal_Fin_RemainingDebtLabel")</span>
+                        <span class="badge bg-danger font-monospace" style="font-size: 12px;">@CalculatedRemainingDebt.ToString("N0")</span>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold small mb-1">Note / توضیحات سند:</label>
+                    <input type="text" class="form-control form-control-sm" @bind="FormArchiveNote" />
+                </div>
+
+                <div class="d-flex gap-2 border-top pt-2">
+                    <button type="button" class="btn btn-success btn-sm flex-grow-1 fw-bold" @onclick="SaveSettlementAsync">
+                        ✓ @CalendarManager.Translate("SaveBtn")
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm fw-bold" @onclick="CloseModalAsync">
+                        @CalendarManager.Translate("CancelBtn")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
