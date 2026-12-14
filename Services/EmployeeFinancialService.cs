@@ -20,6 +20,14 @@ namespace sqlite_web.Services
             : base(scopeFactory, notificationLogService, errorLogger)
         {
         }
+        // مدل نگهداری اسنپ‌شات قفل‌شده هر تردد درون سند قطعی ماهانه
+        public class ArchivedAttendanceLogSnapshot
+        {
+            public string ClockInText { get; set; } = string.Empty;
+            public string ClockOutText { get; set; } = string.Empty;
+            public string EntrySource { get; set; } = string.Empty;
+        }
+       
 
         // مدل جامع نگهداری وضعیت مالی، کل بدهی جاری و سند قطعی ماهانه یک کارمند
         public class EmployeeMonthFinancialOverview
@@ -98,7 +106,8 @@ namespace sqlite_web.Services
             return overview;
         }
 
-        // ثبت نهایی یا ویرایش تک‌سند قطعی کارکرد ماهانه و تسویه مالی بدون ایجاد سند تکراری در دیتابیس
+         /// <summary>
+        /// ثبت نهایی یا ویرایش تک‌سند قطعی کارکرد ماهانه و تسویه مالی همراه با قفل کردن ریز روزها و ریز ترددها در دیتابیس
         public async Task<bool> SaveOrUpdateMonthlyArchiveAndPayrollAsync(
             int employeeId,
             int targetYear,
@@ -122,18 +131,29 @@ namespace sqlite_web.Services
                     int overMins = currentSheet.Days.Sum(d => d.OvertimeMinutes);
                     int dedMins = currentSheet.Days.Sum(d => d.LatePenaltyDeductedMinutes + d.UnpaidAbsenceDeductedMinutes);
 
-                    // سریال‌سازی ریز وضعیت روزهای ماه جهت مصون ماندن سند از تغییرات آینده قوانین
-                    string snapshotJson = JsonSerializer.Serialize(currentSheet.Days.Select(d => new
+                    // سریال‌سازی کامل ریز روزهای ماه همراه با دقایق دقیق، وضعیت تعطیلی، مرخصی و ریز ورود و خروج‌های هر روز
+                    string snapshotJson = JsonSerializer.Serialize(currentSheet.Days.Select(d => new ArchivedDaySnapshot
                     {
-                        d.FormattedDate,
-                        d.DayName,
-                        d.IsHoliday,
-                        d.DayStatusType,
-                        d.RegularFormatted,
-                        d.OvertimeFormatted,
-                        d.LatePenaltyFormatted,
-                        d.TotalFormatted,
-                        d.AdminNote
+                        RawDate = d.Date,
+                        FormattedDate = d.FormattedDate,
+                        DayName = d.DayName,
+                        IsHoliday = d.IsHoliday,
+                        StatusName = d.Status.ToString(),
+                        DayStatusType = d.DayStatusType,
+                        RegularMinutes = d.RegularMinutes,
+                        OvertimeMinutes = d.OvertimeMinutes,
+                        DeductionMinutes = d.LatePenaltyDeductedMinutes + d.UnpaidAbsenceDeductedMinutes,
+                        RegularFormatted = d.RegularFormatted,
+                        OvertimeFormatted = d.OvertimeFormatted,
+                        LatePenaltyFormatted = d.LatePenaltyFormatted,
+                        TotalFormatted = d.TotalFormatted,
+                        AdminNote = d.AdminNote,
+                        Logs = d.DayAttendances.Select(l => new ArchivedAttendanceLogSnapshot
+                        {
+                            ClockInText = l.ClockInTime?.ToString("HH:mm") ?? "-",
+                            ClockOutText = l.ClockOutTime.HasValue ? l.ClockOutTime.Value.ToString("HH:mm") : "...",
+                            EntrySource = l.EntrySource ?? "-"
+                        }).ToList()
                     }));
 
                     // جستجوی سند قبلی برای همین کارمند در همین سال، ماه و تقویم جهت جلوگیری از ثبت چند سند
@@ -157,7 +177,7 @@ namespace sqlite_web.Services
                         db.MonthlyTimesheetArchives.Add(archive);
                     }
 
-                    // به‌روزرسانی مقادیر کارکرد قفل‌شده و یادداشت سند
+                    // به‌روزرسانی مقادیر کارکرد قفل‌شده، اسنپ‌شات ریز ترددها و یادداشت سند
                     archive.TotalRegularMinutes = regMins;
                     archive.TotalOvertimeMinutes = overMins;
                     archive.TotalDeductionMinutes = dedMins;
@@ -169,6 +189,7 @@ namespace sqlite_web.Services
                     archive.ApprovedByAdminId = actorAdmin.Id;
                     archive.UpdatedAt = DateTime.Now;
 
+                    // ذخیره سند قطعی ماه در دیتابیس
                     await db.SaveChangesAsync();
 
                     // پاکسازی تراکنش‌های مالی قبلی متصل به همین سند هنگام ویرایش مجدد سند این ماه
@@ -254,6 +275,7 @@ namespace sqlite_web.Services
                         });
                     }
 
+                    // ذخیره نهایی تمام تراکنش‌های مالی در بانک اطلاعاتی
                     await db.SaveChangesAsync();
 
                     // ثبت رویداد صدور یا ویرایش سند قطعی ماهانه در تاریخچه اعلانات مدیریتی
@@ -277,7 +299,78 @@ namespace sqlite_web.Services
 
             return authorized && success;
         }
-        /// مجموعه متدهای واکشی وضعیت مالی کل، ریز تراکنش‌های ماه و ثبت یا ویرایش تک‌سند قطعی ماهانه و حقوق
+        /// ثبت نهایی یا ویرایش تک‌سند قطعی کارکرد ماهانه و تسویه مالی همراه با قفل کردن ریز روزها و ریز ترددها در دیتابیس
+        /// </summary>
+
+      
+
+
+        // افزودن تاریخ میلادی خام و دقایق اضافه کاری به اسنپ‌شات روز جهت نمایش نشانگر اضافه کاری و عملیات ویرایش
+        public class ArchivedDaySnapshot
+        {
+            public DateTime RawDate { get; set; }
+            public string FormattedDate { get; set; } = string.Empty;
+            public string DayName { get; set; } = string.Empty;
+            public bool IsHoliday { get; set; }
+            public string StatusName { get; set; } = string.Empty;
+            public string DayStatusType { get; set; } = "Normal";
+            public int RegularMinutes { get; set; }
+            public int OvertimeMinutes { get; set; }
+            public int DeductionMinutes { get; set; }
+            public string RegularFormatted { get; set; } = "00:00";
+            public string OvertimeFormatted { get; set; } = "00:00";
+            public string LatePenaltyFormatted { get; set; } = "-";
+            public string TotalFormatted { get; set; } = "00:00";
+            public string? AdminNote { get; set; }
+            public List<ArchivedAttendanceLogSnapshot> Logs { get; set; } = new();
+        }
+        // به‌روزرسانی مستقیم جدول روزها و ریز ترددهای قفل‌شده درون سند قطعی ماهانه همراه با ثبت اعلان در تاریخچه
+        public async Task<bool> UpdateArchivedDaysSnapshotAsync(
+            int archiveId,
+            List<ArchivedDaySnapshot> updatedDays,
+            int? adminId)
+        {
+            var (authorized, success) = await ExecuteAuthorizedAsync(
+                adminId,
+                AdminPermissionType.EditEmployee,
+                async (db, actorAdmin) =>
+                {
+                    var archive = await db.MonthlyTimesheetArchives.FirstOrDefaultAsync(a => a.Id == archiveId);
+                    if (archive == null) return false;
+
+                    archive.TotalRegularMinutes = updatedDays.Sum(d => d.RegularMinutes);
+                    archive.TotalOvertimeMinutes = updatedDays.Sum(d => d.OvertimeMinutes);
+                    archive.TotalDeductionMinutes = updatedDays.Sum(d => d.DeductionMinutes);
+                    archive.WorkedDaysCount = updatedDays.Count(d => d.RegularMinutes > 0 || d.OvertimeMinutes > 0);
+                    archive.AbsentDaysCount = updatedDays.Count(d => !d.IsHoliday && d.StatusName == "Absent");
+                    archive.FrozenDailySnapshotJson = JsonSerializer.Serialize(updatedDays);
+                    archive.ApprovedByAdminId = actorAdmin.Id;
+                    archive.UpdatedAt = DateTime.Now;
+
+                    await db.SaveChangesAsync();
+
+                    // ثبت رویداد ویرایش روزهای سند قطعی در تاریخچه اعلانات مدیریتی
+                    var emp = await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == archive.EmployeeId);
+                    string coloredEmp = $"<span style='color: #0d6efd; font-weight: 900;'>«{emp?.FullName ?? "-"}»</span>";
+                    string coloredAdmin = $"<span style='color: #dc3545; font-weight: 900;'>«{actorAdmin.Username}»</span>";
+
+                    await LogNotificationAsync(
+                        category: "Timesheet",
+                        subCategory: "MonthlyArchiveEdited",
+                        messageKey: "PCal_Notif_MonthlyArchived",
+                        args: new object[] { archive.TargetYear, archive.TargetMonth.ToString("D2"), coloredEmp, coloredAdmin },
+                        notificationType: "Warning",
+                        actorAdmin: actorAdmin,
+                        targetEmployee: emp
+                    );
+
+                    return true;
+                },
+                sourceLocation: "EmployeeFinancialService.UpdateArchivedDaysSnapshotAsync");
+
+            return authorized && success;
+        }
+        /// مجموعه متدهای واکشی وضعیت مالی کل، صدور/ویرایش تک‌سند ماهانه و به‌روزرسانی جدول سند قفل‌شده
         /// </summary>
     }
-}
+}    

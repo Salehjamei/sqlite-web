@@ -1,0 +1,73 @@
+/* رنگ‌بندی سلول‌های جدول سند قطعی قفل‌شده متناسب با وضعیت روز */
+tr.row-complete > td {
+    background-color: #e6f7ed !important;
+}
+
+tr.row-incomplete > td {
+    background-color: #fff2f2 !important;
+}
+
+tr.row-absent > td {
+    background-color: #ffd6d6 !important;
+    color: #842029 !important;
+}
+
+tr.row-holiday > td {
+    background-color: #fff8d6 !important;
+}
+
+tr.row-manual > td {
+    background-color: #e6f0ff !important;
+}
+
+tr.row-paid-leave > td {
+    background-color: #e0f7fa !important;
+}
+
+tr.row-sick-leave > td {
+    background-color: #f3e8ff !important;
+}
+
+tr.row-unpaid-leave > td {
+    background-color: #f8d7da !important;
+    color: #58151c !important;
+}
+
+/* رنگ‌بندی دوگانه یکپارچه برای روزهای دارای اضافه کاری در سند */
+tr.row-absent-with-overtime {
+    background: linear-gradient(90deg, #fff3cd 0%, #fff3cd 50%, #ffd6d6 50%, #ffd6d6 100%) !important;
+    color: #5c1922 !important;
+}
+
+tr.row-incomplete-with-overtime {
+    background: linear-gradient(90deg, #fff3cd 0%, #fff3cd 50%, #ffe8e8 50%, #ffe8e8 100%) !important;
+}
+
+tr.row-complete-with-overtime {
+    background: linear-gradient(90deg, #fff3cd 0%, #fff3cd 50%, #e6f7ed 50%, #e6f7ed 100%) !important;
+}
+
+    tr.row-absent-with-overtime > td,
+    tr.row-incomplete-with-overtime > td,
+    tr.row-complete-with-overtime > td {
+        background-color: transparent !important;
+    }
+
+/* باکس بازشونده ریز ورود و خروج‌های قفل‌شده در سند */
+.sub-logs-box {
+    background-color: #ffffff;
+    border: 1px dashed #6c757d;
+    border-radius: 6px;
+    padding: 8px 10px;
+}
+
+/* اسکرول‌بار ظریف جدول سند قطعی */
+.archive-table-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+.archive-table-scroll::-webkit-scrollbar-thumb {
+    background: rgba(130, 140, 155, 0.55);
+    border-radius: 10px;
+}

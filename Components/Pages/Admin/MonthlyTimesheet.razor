@@ -316,12 +316,13 @@
         }
         <PayrollSettlementModal @bind-Show="ShowArchivePayrollModal"
                                 EmployeeId="@SelectedEmployeeId"
-                                TargetYear="@int.Parse(SelectedYear)"
-                                TargetMonth="@int.Parse(SelectedMonth)"
+                                TargetYear="@(int.TryParse(SelectedYear, out int py) ? py : 0)"
+                                TargetMonth="@(int.TryParse(SelectedMonth, out int pm) ? pm : 0)"
                                 CurrentSheet="@CurrentSheet"
                                 CurrentLanguage="@CurrentLanguage"
                                 CalendarManager="@CalendarManager"
                                 OnSavedSuccessfully="LoadMonthlySheetAsync" />
+
 
 
         @if (ShowOverrideModal && TargetOverrideDay != null)
