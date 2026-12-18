@@ -1,0 +1,372 @@
+﻿@page "/admin/payroll-settlement/{EmployeeId:int}/{TargetYear:int}/{TargetMonth:int}"
+@rendermode InteractiveServer
+@using sqlite_web.Components.Models
+@using sqlite_web.Components.Models.Calendar
+@using sqlite_web.Services
+@inherits sqlite_web.Components.AppBaseComponent
+
+@if (!AdminState.IsChecked || !AdminState.IsAuthorized)
+{
+    <div class="text-center p-5 fw-bold text-muted">Loading...</div>
+}
+else if (TargetEmployee == null || CurrentSheet == null)
+{
+    <div class="container py-5 text-center">
+        <div class="alert alert-danger fw-bold">@CalendarManager.Translate("PCal_Archive_NotFoundErr")</div>
+        <button class="btn btn-secondary btn-sm fw-bold" @onclick="GoBack">← @CalendarManager.Translate("PCal_Archive_BackToPanelBtn")</button>
+    </div>
+}
+else
+{
+    bool isRtl = CurrentLanguage == "fa" || CurrentLanguage == "ar";
+    bool canEdit = AdminState.isCurrentUserSuperAdmin || (AdminState.CurrentOnlineAdmin?.CanEditEmployee ?? false);
+    int pendingOvertimeDaysCount = ArchivedDaysList.Count(d => (d.RawOvertimeMinutes > 0 || d.OvertimeMinutes > 0) && d.OvertimeApprovalStatus == "Pending");
+
+    <div class="container-fluid py-3 px-3 px-md-4" style="direction: @(isRtl ? "rtl" : "ltr"); text-align: @(isRtl ? "right" : "left");">
+
+        <!-- نوار بالای صفحه: مشخصات کارمند، بازه ساعت کاری و دکمه بازگشت -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3 mb-3 rounded shadow-sm bg-dark text-white">
+            <div class="d-flex align-items-center gap-3">
+                <button type="button" class="btn btn-outline-light btn-sm fw-bold" @onclick="GoBack">
+                    @(isRtl ? $"→ {CalendarManager.Translate("PCal_Archive_BackBtn")}" : $"← {CalendarManager.Translate("PCal_Archive_BackBtn")}")
+                </button>
+                <div>
+                    <h5 class="m-0 fw-bold" style="font-size: 15px;">
+                        @CalendarManager.Translate("PCal_Archive_ModalTitle") — @CalendarManager.GetDynamicMonthText(TargetYear, TargetMonth)
+                    </h5>
+                    <div class="small text-warning fw-bold mt-0.5">
+                        @TargetEmployee.FullName (@TargetEmployee.PersonnelCode) | @PersonnelSvc.FormatEmployeeCategoryPath(TargetEmployee)
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="badge bg-info text-dark px-2 py-2 font-monospace" style="font-size: 11px;">
+                    @string.Format(CalendarManager.Translate("PCal_Archive_RegularRangeBadge"), AdminState.CurrentSettings.RegularStartTime, AdminState.CurrentSettings.RegularEndTime)
+                </span>
+                @if (Overview?.ExistingArchive != null)
+                {
+                    <span class="badge bg-success px-3 py-2" style="font-size: 11px;">
+                        ✓ @string.Format(CalendarManager.Translate("PCal_Archive_IssuedBadge"), CalendarManager.GetDynamicFormattedDate(Overview.ExistingArchive.UpdatedAt))
+                    </span>
+                }
+                else
+                {
+                    <span class="badge bg-warning text-dark px-3 py-2" style="font-size: 11px;">
+                        @CalendarManager.Translate("PCal_Archive_DraftBadge")
+                    </span>
+                }
+            </div>
+        </div>
+
+        <!-- بنر نمایش خطای تداخل تایم تکراری یا تایید/رد اضافه‌کاری -->
+        @if (!string.IsNullOrEmpty(StatusBannerMessage))
+        {
+            <div class="alert @StatusBannerCss alert-dismissible fade show py-2 fw-bold small shadow-sm" role="alert">
+                @StatusBannerMessage
+                <button type="button" class="btn-close py-2" @onclick="() => StatusBannerMessage = string.Empty"></button>
+            </div>
+        }
+
+        <div class="row g-3">
+            <!-- ستون کناری: خلاصه کارکرد زنده، وضعیت بررسی اضافه‌کاری‌ها و ثبت سند قطعی -->
+            <div class="col-12 col-lg-3">
+                <div class="card shadow-sm border-0">
+                    <div class="card-header bg-primary text-white fw-bold py-2" style="font-size: 13px;">
+                        @CalendarManager.Translate("PCal_Archive_SidePanelTitle")
+                    </div>
+                    <div class="card-body p-3">
+
+                        <div class="d-flex flex-column gap-2 mb-3" style="font-size: 12px;">
+                            <div class="p-2 border rounded bg-light d-flex justify-content-between align-items-center">
+                                <span class="text-muted fw-bold">@CalendarManager.Translate("PCal_AdminPanel_RegularLabel")</span>
+                                <strong class="text-primary font-monospace fs-6">@CurrentSheet.TotalRegularHours</strong>
+                            </div>
+                            <div class="p-2 border rounded bg-light d-flex justify-content-between align-items-center">
+                                <span class="text-muted fw-bold">@CalendarManager.Translate("PCal_Archive_RawOvertimeLabel")</span>
+                                <strong class="text-warning font-monospace fs-6">@CurrentSheet.TotalOvertimeHours</strong>
+                            </div>
+                            <div class="p-2 border rounded bg-light d-flex justify-content-between align-items-center">
+                                <span class="text-muted fw-bold">@CalendarManager.Translate("PCal_Monthly_LatePenaltyLabel")</span>
+                                <strong class="text-danger font-monospace fs-6">@CurrentSheet.TotalLatePenaltyHours</strong>
+                            </div>
+                        </div>
+
+                        @if (ArchivedDaysList.Any())
+                        {
+                            <div class="p-2 mb-3 border rounded @(pendingOvertimeDaysCount > 0 ? "bg-warning bg-opacity-10 border-warning" : "bg-success bg-opacity-10 border-success")" style="font-size: 11.5px;">
+                                <div class="fw-bold mb-1">@CalendarManager.Translate("PCal_Archive_OvertimeReviewTitle")</div>
+                                @if (pendingOvertimeDaysCount > 0)
+                                {
+                                    <div class="text-danger fw-bold">
+                                        @string.Format(CalendarManager.Translate("PCal_Archive_PendingOvertimeCount"), pendingOvertimeDaysCount)
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="text-success fw-bold">
+                                        ✓ @CalendarManager.Translate("PCal_Archive_AllOvertimeResolved")
+                                    </div>
+                                }
+                            </div>
+                        }
+
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small mb-1">@CalendarManager.Translate("PCal_Archive_ManagerNoteLabel")</label>
+                            <textarea rows="3" disabled="@(!canEdit)" class="form-control form-control-sm" @bind="FormArchiveNote" placeholder="@CalendarManager.Translate("PCal_Archive_ManagerNotePlaceholder")"></textarea>
+                        </div>
+
+                        @if (canEdit)
+                        {
+                            <button type="button" class="btn btn-success w-100 fw-bold py-2" @onclick="SaveSettlementAsync">
+                                ✓ @CalendarManager.Translate("PCal_Archive_LockFinalBtn")
+                            </button>
+                        }
+                    </div>
+                </div>
+            </div>
+            <!-- ستون اصلی تمام‌قد: جدول روزهای سند قطعی + تایید/رد اضافه‌کاری + کنترل تداخل ترددها -->
+            <div class="col-12 col-lg-9">
+                <div class="card shadow-sm border-0">
+                    <div class="card-header bg-dark text-white d-flex flex-wrap justify-content-between align-items-center py-2" style="font-size: 13px;">
+                        <span class="fw-bold">@CalendarManager.Translate("PCal_Archive_TableCardTitle")</span>
+                        @if (Overview?.ExistingArchive != null)
+                        {
+                            string regLocked = $"{Overview.ExistingArchive.TotalRegularMinutes / 60}:{(Overview.ExistingArchive.TotalRegularMinutes % 60):00}";
+                            string overLocked = $"{Overview.ExistingArchive.TotalOvertimeMinutes / 60}:{(Overview.ExistingArchive.TotalOvertimeMinutes % 60):00}";
+                            <span class="badge bg-warning text-dark font-monospace">
+                                @string.Format(CalendarManager.Translate("PCal_Archive_LockedSummaryBadge"), regLocked, overLocked)
+                            </span>
+                        }
+                    </div>
+
+                    <div class="card-body p-3">
+                        @if (!ArchivedDaysList.Any())
+                        {
+                            <div class="alert alert-info text-center fw-bold py-4 mb-0">
+                                @CalendarManager.Translate("PCal_Archive_EmptyGuideMsg")
+                            </div>
+                        }
+                        else
+                        {
+                            @if (EditingArchiveDay != null && canEdit)
+                            {
+                                <div class="p-2 mb-3 border border-primary rounded bg-light" style="font-size: 11.5px;">
+                                    <div class="fw-bold text-primary mb-2">
+                                        ✎ @CalendarManager.Translate("PCal_Monthly_ManualOverrideTitle"): @EditingArchiveDay.DayName - @EditingArchiveDay.FormattedDate
+                                    </div>
+                                    <div class="row g-2 align-items-center">
+                                        <div class="col-md-3 col-12">
+                                            <select class="form-select form-select-sm fw-bold" @bind="ArchDayStatusType">
+                                                <option value="Normal">@CalendarManager.Translate("PCal_Monthly_ManualOverrideTitle")</option>
+                                                <option value="PaidLeave">@CalendarManager.Translate("PCal_Monthly_PaidLeave")</option>
+                                                <option value="SickLeave">@CalendarManager.Translate("PCal_Monthly_SickLeave")</option>
+                                                <option value="UnpaidLeave">@CalendarManager.Translate("PCal_Monthly_UnpaidLeave")</option>
+                                            </select>
+                                        </div>
+                                        @if (ArchDayStatusType == "Normal")
+                                        {
+                                            <div class="col-md-2 col-6">
+                                                <input type="text" class="form-control form-control-sm text-center font-monospace fw-bold" @bind="ArchDayRegInput" placeholder="08:00" />
+                                            </div>
+                                            <div class="col-md-2 col-6">
+                                                <input type="text" class="form-control form-control-sm text-center font-monospace fw-bold" @bind="ArchDayOverInput" placeholder="02:00" />
+                                            </div>
+                                        }
+                                        <div class="col-md col-12">
+                                            <input type="text" class="form-control form-control-sm" @bind="ArchDayNoteInput" placeholder="Note..." />
+                                        </div>
+                                        <div class="col-auto d-flex gap-1">
+                                            <button type="button" class="btn btn-sm btn-success fw-bold px-3" @onclick="SaveArchiveDayEditAsync">✓ @CalendarManager.Translate("SaveBtn")</button>
+                                            <button type="button" class="btn btn-sm btn-secondary fw-bold px-2" @onclick="() => EditingArchiveDay = null">✕</button>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+
+                            <div class="table-responsive archive-table-scroll" style="max-height: 70vh; overflow-y: auto; border: 1px solid #dee2e6; border-radius: 6px;">
+                                <table class="table table-bordered table-sm text-center align-middle m-0 bg-white" style="font-size: 11px;">
+                                    <thead class="table-dark text-white sticky-top" style="z-index: 5;">
+                                        <tr>
+                                            <th>@CalendarManager.Translate("PCal_AdminPanel_ThDate")</th>
+                                            <th>@CalendarManager.Translate("PCal_Monthly_LogsCountLabel")</th>
+                                            <th>@CalendarManager.Translate("PCal_Monthly_LatePenaltyLabel")</th>
+                                            <th>@CalendarManager.Translate("PCal_AdminPanel_RegularLabel")</th>
+                                            <th style="min-width: 190px;">@CalendarManager.Translate("PCal_Archive_ThOvertimeReview")</th>
+                                            <th>@CalendarManager.Translate("PCal_AdminPanel_TotalCombinedLabel")</th>
+                                            <th style="width: 90px;">@CalendarManager.Translate("ThActions")</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var ad in ArchivedDaysList)
+                                        {
+                                            int displayRawOver = ad.RawOvertimeMinutes > 0 ? ad.RawOvertimeMinutes : ad.OvertimeMinutes;
+                                            bool hasAnyOvertime = displayRawOver > 0;
+                                            string rowBg = ad.IsHoliday ? "row-holiday"
+                                                : (ad.StatusName == "Complete" ? (ad.OvertimeMinutes > 0 ? "row-complete-with-overtime" : "row-complete")
+                                                : (ad.StatusName == "Incomplete" ? (ad.OvertimeMinutes > 0 ? "row-incomplete-with-overtime" : "row-incomplete")
+                                                : (ad.StatusName == "ManualOverride" ? "row-manual"
+                                                : (ad.StatusName == "PaidLeave" ? "row-paid-leave"
+                                                : (ad.StatusName == "SickLeave" ? "row-sick-leave"
+                                                : (ad.StatusName == "UnpaidLeave" ? "row-unpaid-leave" : (ad.OvertimeMinutes > 0 ? "row-absent-with-overtime" : "row-absent")))))));
+
+                                            <tr class="@rowBg" style="cursor: @(ad.Logs.Any() ? "pointer" : "default");"
+                                                @onclick="() => { if (ad.Logs.Any()) ToggleArchivedDayLogs(ad.FormattedDate); }">
+                                                <td class="fw-bold" style="text-align: @(isRtl ? "right" : "left"); padding: 6px 8px;">
+                                                    <div>@ad.DayName - @ad.FormattedDate</div>
+                                                    <span class="badge bg-dark bg-opacity-75 text-white mt-0.5" style="font-size: 9px;">@GetTranslatedArchiveStatus(ad.StatusName)</span>
+                                                    @if (!string.IsNullOrWhiteSpace(ad.AdminNote))
+                                                    {
+                                                        <div class="text-muted small">(@ad.AdminNote)</div>
+                                                    }
+                                                </td>
+
+                                                <td class="font-monospace fw-bold">
+                                                    @if (ad.Logs.Any())
+                                                    {
+                                                        <span class="badge bg-secondary">@ad.Logs.Count ▾</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="text-muted">0</span>
+                                                    }
+                                                </td>
+
+                                                <td class="text-danger font-monospace fw-bold">@ad.LatePenaltyFormatted</td>
+                                                <td class="text-primary font-monospace fw-bold">@ad.RegularFormatted</td>
+
+                                                <td @onclick:stopPropagation>
+                                                    @if (hasAnyOvertime)
+                                                    {
+                                                        string rawText = $"{displayRawOver / 60:00}:{displayRawOver % 60:00}";
+                                                        <div class="d-flex flex-column align-items-center gap-1">
+                                                            <div class="font-monospace fw-bold">
+                                                                @if (ad.OvertimeApprovalStatus == "Approved")
+                                                                {
+                                                                    <span class="badge bg-success">✓ @string.Format(CalendarManager.Translate("PCal_Archive_StatusApproved"), ad.OvertimeFormatted)</span>
+                                                                }
+                                                                else if (ad.OvertimeApprovalStatus == "Rejected")
+                                                                {
+                                                                    <span class="badge bg-danger text-decoration-line-through">✕ @string.Format(CalendarManager.Translate("PCal_Archive_StatusRejected"), rawText)</span>
+                                                                }
+                                                                else
+                                                                {
+                                                                    <span class="badge bg-warning text-dark">⏳ @string.Format(CalendarManager.Translate("PCal_Archive_StatusPending"), rawText)</span>
+                                                                }
+                                                            </div>
+
+                                                            @if (canEdit)
+                                                            {
+                                                                <div class="d-flex gap-1">
+                                                                    <button type="button"
+                                                                            disabled="@(ad.OvertimeApprovalStatus == "Approved")"
+                                                                            class="btn btn-xs btn-success fw-bold px-2 py-0"
+                                                                            style="font-size: 10px;"
+                                                                            @onclick="() => ApproveDayOvertimeAsync(ad)">
+                                                                        @CalendarManager.Translate("PCal_Archive_BtnApprove")
+                                                                    </button>
+                                                                    <button type="button"
+                                                                            disabled="@(ad.OvertimeApprovalStatus == "Rejected")"
+                                                                            class="btn btn-xs btn-danger fw-bold px-2 py-0"
+                                                                            style="font-size: 10px;"
+                                                                            @onclick="() => RejectDayOvertimeAsync(ad)">
+                                                                        @CalendarManager.Translate("PCal_Archive_BtnReject")
+                                                                    </button>
+                                                                </div>
+                                                            }
+                                                        </div>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="text-muted font-monospace">00:00</span>
+                                                    }
+                                                </td>
+                                                <!-- ستون جمع کل ساعات تاییدشده روز -->
+                                                <td class="text-success font-monospace fw-bold">@ad.TotalFormatted</td>
+
+                                                <!-- ستون دکمه‌های ویرایش دستی روز و افزودن تردد جدید -->
+                                                <td @onclick:stopPropagation>
+                                                    <div class="d-flex justify-content-center gap-1">
+                                                        <button type="button" disabled="@(!canEdit)"
+                                                                class="btn btn-xs btn-outline-primary fw-bold px-1.5 py-0"
+                                                                @onclick="() => StartEditArchiveDay(ad)">
+                                                            ✎
+                                                        </button>
+                                                        <button type="button" disabled="@(!canEdit)"
+                                                                class="btn btn-xs btn-outline-success fw-bold px-1.5 py-0"
+                                                                @onclick="() => { AddingLogForArchiveDate = ad.FormattedDate; ExpandedArchivedDate = ad.FormattedDate; }">
+                                                            +
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+
+                                            <!-- کشوی بازشونده مدیریت ریز ورود و خروج‌های قفل‌شده روز -->
+                                            @if ((ExpandedArchivedDate == ad.FormattedDate && ad.Logs.Any()) || AddingLogForArchiveDate == ad.FormattedDate)
+                                            {
+                                                <tr>
+                                                    <td colspan="7" class="p-2 bg-light">
+                                                        <div class="sub-logs-box d-flex flex-column gap-1 font-monospace" style="font-size: 11px;">
+
+                                                            <!-- فرم افزودن دستی تردد جدید به روز قفل‌شده -->
+                                                            @if (AddingLogForArchiveDate == ad.FormattedDate && canEdit)
+                                                            {
+                                                                <div class="d-flex flex-wrap justify-content-center align-items-center gap-2 pb-1 mb-1 border-bottom bg-success bg-opacity-10 rounded p-1">
+                                                                    <span>@CalendarManager.Translate("PCal_AdminPanel_LabelClockIn")</span>
+                                                                    <input type="text" class="form-control form-control-sm text-center p-0" style="width: 65px; height: 24px;" @bind="NewArchLogIn" />
+                                                                    <span>@CalendarManager.Translate("PCal_AdminPanel_LabelClockOut")</span>
+                                                                    <input type="text" class="form-control form-control-sm text-center p-0" style="width: 65px; height: 24px;" @bind="NewArchLogOut" />
+                                                                    <button type="button" class="btn btn-xs btn-success px-2 py-0" @onclick="() => AddLogToArchiveDayAsync(ad)">✓ @CalendarManager.Translate("PCal_Archive_BtnSaveLog")</button>
+                                                                    <button type="button" class="btn btn-xs btn-secondary px-2 py-0" @onclick="() => AddingLogForArchiveDate = null">✕</button>
+                                                                </div>
+                                                            }
+
+                                                            <!-- حلقه نمایش، ویرایش و حذف تک‌تک ترددهای ثبت‌شده در این روز -->
+                                                            @for (int idx = 0; idx < ad.Logs.Count; idx++)
+                                                            {
+                                                                int logIdx = idx;
+                                                                var lg = ad.Logs[logIdx];
+
+                                                                <div class="d-flex flex-wrap justify-content-center align-items-center gap-2 border-bottom pb-1">
+                                                                    @if (EditingArchLogIndex == logIdx && ExpandedArchivedDate == ad.FormattedDate && canEdit)
+                                                                    {
+                                                                        <input type="text" class="form-control form-control-sm text-center p-0" style="width: 65px; height: 24px;" @bind="EditArchLogIn" />
+                                                                        <span>-</span>
+                                                                        <input type="text" class="form-control form-control-sm text-center p-0" style="width: 65px; height: 24px;" @bind="EditArchLogOut" />
+                                                                        <button type="button" class="btn btn-xs btn-success px-2 py-0" @onclick="() => SaveEditArchiveSubLogAsync(ad, logIdx)">✓</button>
+                                                                        <button type="button" class="btn btn-xs btn-secondary px-2 py-0" @onclick="() => EditingArchLogIndex = null">✕</button>
+                                                                    }
+                                                                    else
+                                                                    {
+                                                                        <span>@CalendarManager.Translate("PCal_AdminPanel_LabelClockIn") <strong>@lg.ClockInText</strong></span>
+                                                                        <span>@CalendarManager.Translate("PCal_AdminPanel_LabelClockOut") <strong>@lg.ClockOutText</strong></span>
+                                                                        <span class="badge bg-info text-dark">@lg.EntrySource</span>
+                                                                        @if (canEdit)
+                                                                        {
+                                                                            <button type="button" class="btn btn-xs btn-outline-warning text-dark px-1.5 py-0"
+                                                                                    @onclick="() => { EditingArchLogIndex = logIdx; EditArchLogIn = lg.ClockInText; EditArchLogOut = lg.ClockOutText; }">
+                                                                                ✎
+                                                                            </button>
+                                                                            <button type="button" class="btn btn-xs btn-outline-danger px-1.5 py-0"
+                                                                                    @onclick="() => DeleteArchiveSubLogAsync(ad, logIdx)">
+                                                                                @CalendarManager.Translate("DeleteBBtn")
+                                                                            </button>
+                                                                        }
+                                                                    }
+                                                                </div>
+                                                            }
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            }
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}

@@ -4,6 +4,7 @@
 @namespace sqlite_web.Components.Pages
 @using sqlite_web.Components.Modules
 @using sqlite_web.Services
+@inject NavigationManager NavManager
 @inherits sqlite_web.Components.AppBaseComponent
 
 <div class="container mt-2 modal-animation-fade"
@@ -30,12 +31,12 @@
             <div class="d-flex flex-wrap gap-2 no-print">
                 @if (canEditPerm && SelectedEmployeeId > 0 && CurrentSheet != null)
                 {
-                    <button type="button" class="btn btn-sm btn-primary fw-bold px-3"
-                            style="font-size: 11px;"
-                            @onclick="OpenArchivePayrollModalAsync">
+                    <button type="button" class="btn btn-sm btn-warning text-dark fw-bold px-3" style="font-size: 11px;"
+                            @onclick='() => NavManager.NavigateTo($"/admin/payroll-settlement/{SelectedEmployeeId}/{SelectedYear}/{SelectedMonth}")'>
                         @CalendarManager.Translate("PCal_Archive_BtnOpenModal")
                     </button>
                 }
+
                 <button type="button" class="btn btn-sm btn-success fw-bold px-3" style="font-size: 11px;" @onclick="ExportToExcelCsvAsync">
                     📥 @CalendarManager.Translate("PCal_Monthly_ExportExcelBtn")
                 </button>
@@ -313,17 +314,7 @@
                     </tbody>
                 </table>
             </div>
-        }
-        <PayrollSettlementModal @bind-Show="ShowArchivePayrollModal"
-                                EmployeeId="@SelectedEmployeeId"
-                                TargetYear="@(int.TryParse(SelectedYear, out int py) ? py : 0)"
-                                TargetMonth="@(int.TryParse(SelectedMonth, out int pm) ? pm : 0)"
-                                CurrentSheet="@CurrentSheet"
-                                CurrentLanguage="@CurrentLanguage"
-                                CalendarManager="@CalendarManager"
-                                OnSavedSuccessfully="LoadMonthlySheetAsync" />
-
-
+        }    
 
         @if (ShowOverrideModal && TargetOverrideDay != null)
         {
