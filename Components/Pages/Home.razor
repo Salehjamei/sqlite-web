@@ -3,7 +3,7 @@
 @rendermode InteractiveServer
 @using sqlite_web.Components.Modules
 
-<div class="container home-container" dir="@(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "rtl" : "ltr")" style="text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left"); font-family: Tahoma;">
+<div class="container-fluid home-container px-2 px-md-3" dir="@(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "rtl" : "ltr")" style="text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left"); font-family: Tahoma;">
     <div class="card mb-3 shadow-sm">
         <div class="card-header bg-primary text-white fw-bold d-flex align-items-center justify-content-between gap-2" style="padding: 0.5rem 0.75rem;">
             <span class="page-title text-truncate d-none d-lg-inline">📋 @CalendarManager.Translate("PCal_MainHome_PageTitle")</span>
@@ -13,16 +13,16 @@
                 <div class="d-flex align-items-center flex-grow-1">
                     <div class="input-group input-group-sm w-100">
                         <input class="form-control form-control-sm"
-                               placeholder="@CalendarManager.Translate("PCal_MainHome_SearchPlaceholder")" 
-                               @bind="searchQuery" 
+                               placeholder="@CalendarManager.Translate("PCal_MainHome_SearchPlaceholder")"
+                               @bind="searchQuery"
                                @bind:event="oninput"
                                style="text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left");
                                       border-radius: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "0 4px 4px 0" : "4px 0 0 4px") !important;" />
-                        
+
                         @if (string.IsNullOrEmpty(searchQuery))
                         {
-                            <button class="btn btn-light text-primary fw-bold btn-search-indicator" 
-                                    type="button" 
+                            <button class="btn btn-light text-primary fw-bold btn-search-indicator"
+                                    type="button"
                                     style="border-radius: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "4px 0 0 4px" : "0 4px 4px 0") !important;
                                            border-@(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left"): 0;">
                                 @CalendarManager.Translate("PCal_MainHome_SearchBtnText")
@@ -30,9 +30,9 @@
                         }
                         else
                         {
-                            <button class="btn btn-outline-light d-flex align-items-center justify-content-center" 
-                                    type="button" 
-                                    @onclick="ClearSearch" 
+                            <button class="btn btn-outline-light d-flex align-items-center justify-content-center"
+                                    type="button"
+                                    @onclick="ClearSearch"
                                     title="@CalendarManager.Translate("PCal_MainHome_ClearBtnTitle")"
                                     style="border-radius: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "4px 0 0 4px" : "0 4px 4px 0") !important;
                                            border-@(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left"): 0; min-width: 40px;">
@@ -103,173 +103,174 @@
                 </div>
             }
 
-
-            <!-- Desktop: table (large screens) -->
-            <div class="table-responsive d-none d-lg-block">
-                <table class="table table-bordered table-striped text-center align-middle mb-0" style="text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left");">
-                    <thead class="table-dark">
-                        <tr>
-                            <th style="width: 10%;">@CalendarManager.Translate("PCal_MainHome_ThAvatar")</th>
-                            <th>@CalendarManager.Translate("PCal_MainHome_ThName")</th>
-                            <th>@CalendarManager.Translate("PCal_MainHome_ThStatus")</th>
-                            <th>@CalendarManager.Translate("PCal_MainHome_ThActions")</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @if (DisplayEmployees == null || !DisplayEmployees.Any())
-                        {
-                            <tr>
-                                <td colspan="4" class="text-muted py-3">@CalendarManager.Translate("PCal_MainHome_NoPersonnel")</td>
-                            </tr>
-                        }
-                        else
-                        {
-                            @foreach (var emp in DisplayEmployees)
-                            {
-                                // پایش وضعیت کارمند: اگر رکوردی با خروج نال وجود داشته باشد، یعنی کاربر حاضر است
-                                var lastRecord = allAttendances.Where(a => a.EmployeeId == emp.Id).OrderBy(a => a.ClockInTime).LastOrDefault();
-                                bool isPresent = lastRecord != null && lastRecord.ClockOutTime == null;
-
-                                <tr>
-                                    <td class="align-middle">
-                                        <div class="avatar-wrapper" style="width:60px; height:60px; margin: 0 auto;">
-                                            @if (!string.IsNullOrEmpty(emp.ImagePath))
-                                            {
-                                                <img src="@emp.ImagePath" class="avatar-img border border-2 shadow-sm" />
-                                            }
-                                            else
-                                            {
-                                                <div class="avatar-img bg-secondary text-white d-flex align-items-center justify-content-center">👤</div>
-                                            }
-                                            <span class="status-dot" style="background:@(isPresent ? "#28a745" : "#dc3545");"></span>
-                                        </div>
-                                    </td>
-                                    <td class="align-middle fw-bold fs-6">@emp.FullName</td>
-                                    <td class="align-middle">
-                                        @if (!isPresent)
-                                        {
-                                            <span class="badge bg-danger p-1 px-2 rounded-pill small">@CalendarManager.Translate("PCal_MainHome_StatusAbsent")</span>
-                                        }
-                                        else
-                                        {
-                                            <span class="badge bg-success p-1 px-2 rounded-pill small">@CalendarManager.Translate("PCal_MainHome_StatusPresent")</span>
-                                        }
-                                    </td>
-                                    <td class="align-middle">
-                                        @if (!isPresent)
-                                        {
-                                            <button type="button" @onclick="() => ClockIn(emp.Id)" class="btn btn-success btn-sm px-3 rounded-pill">@CalendarManager.Translate("PCal_MainHome_BtnClockIn")</button>
-                                        }
-                                        else
-                                        {
-                                            <button type="button" @onclick="() => ClockOut(lastRecord!.Id)" class="btn btn-danger btn-sm px-3 rounded-pill">@CalendarManager.Translate("PCal_MainHome_BtnClockOut")</button>
-                                        }
-                                    </td>
-                                </tr>
-                            }
-                        }
-                    </tbody>
-                </table>
-            </div>
-
-            <!-- Tablet: two-column card grid -->
-            <div class="d-none d-md-block d-lg-none">
-                <div class="row g-2 p-2">
-                    @if (DisplayEmployees == null || !DisplayEmployees.Any())
-                    {
-                        <div class="col-12 text-muted small py-2">@CalendarManager.Translate("PCal_MainHome_NoPersonnel")</div>
-                    }
-                    else
-                    {
-                        @foreach (var emp in DisplayEmployees)
-                        {
-                            // واکشی آخرین رکورد ثبت شده کارمند در کل دیتابیس برای پایش وضعیت حضور
-                            var lastRecord = allAttendances.Where(a => a.EmployeeId == emp.Id).OrderBy(a => a.ClockInTime).LastOrDefault();
-                            bool isPresent = lastRecord != null && lastRecord.ClockOutTime == null;
-
-                            <div class="col-md-6">
-                                <div class="card h-100 shadow-sm small">
-                                    <div class="card-body d-flex gap-3 align-items-center py-2 px-3">
-                                        <div class="avatar-wrapper-container flex-shrink-0" style="width:66px; height:66px; position:relative;">
-                                            @if (!string.IsNullOrEmpty(emp.ImagePath))
-                                            {
-                                                <img src="@emp.ImagePath" class="avatar-img-md border" />
-                                            }
-                                            else
-                                            {
-                                                <div class="avatar-img-md bg-secondary text-white d-flex align-items-center justify-content-center">👤</div>
-                                            }
-                                            <span class="status-dot" style="background:@(isPresent ? "#28a745" : "#dc3545");"></span>
-                                        </div>
-                                        <div class="flex-grow-1 text-start-dynamic">
-                                            <div class="fw-bold">@emp.FullName</div>
-                                        </div>
-                                        <div class="text-end-dynamic">
-                                            @if (!isPresent)
-                                            {
-                                                <button class="btn btn-success btn-sm px-3 rounded-pill" @onclick="() => ClockIn(emp.Id)">@CalendarManager.Translate("PCal_MainHome_BtnClockIn")</button>
-                                            }
-                                            else
-                                            {
-                                                <button class="btn btn-danger btn-sm px-3 rounded-pill" @onclick="() => ClockOut(lastRecord!.Id)">@CalendarManager.Translate("PCal_MainHome_BtnClockOut")</button>
-                                            }
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        }
-                    }
-                </div>
-            </div>
-
-            <!-- Mobile: stacked cards -->
-            <div class="d-block d-md-none p-1">
+            @* شبکه دو ستونه پرسنل (دو کارمند در هر ردیف در تمامی ابعاد صفحه) *@
+            <div class="p-2 p-md-3">
                 @if (DisplayEmployees == null || !DisplayEmployees.Any())
                 {
-                    <div class="text-muted small py-2">@CalendarManager.Translate("PCal_MainHome_NoPersonnel")</div>
+                    <div class="text-center text-muted py-4 fw-bold small">@CalendarManager.Translate("PCal_MainHome_NoPersonnel")</div>
                 }
                 else
                 {
-                    @foreach (var emp in DisplayEmployees)
-                    {
-                        // واکشی آخرین رکورد ثبت شده کارمند در کل دیتابیس برای پایش وضعیت حضور
-                        var lastRecord = allAttendances.Where(a => a.EmployeeId == emp.Id).OrderBy(a => a.ClockInTime).LastOrDefault();
-                        bool isPresent = lastRecord != null && lastRecord.ClockOutTime == null;
+                    <div class="row g-2 g-md-3">
+                        @foreach (var emp in DisplayEmployees)
+                        {
+                            var activeRec = GetActiveOpenAttendance(emp.Id);
+                            bool isPresent = activeRec != null;
+                            bool isByAdmin = IsPresentRecordedByAdmin(activeRec);
 
-                        <div class="card mb-2 shadow-sm">
-                            <div class="card-body d-flex align-items-center gap-3 py-2 px-3">
-                                <div class="avatar-wrapper-container flex-shrink-0" style="width:58px; height:58px; position:relative;">
-                                    @if (!string.IsNullOrEmpty(emp.ImagePath))
-                                    {
-                                        <img src="@emp.ImagePath" class="avatar-img-sm border" />
-                                    }
-                                    else
-                                    {
-                                        <div class="avatar-img-sm bg-secondary text-white d-flex align-items-center justify-content-center">👤</div>
-                                    }
-                                    <span class="status-dot" style="background:@(isPresent ? "#28a745" : "#dc3545");"></span>
-                                </div>
-                                <div class="flex-grow-1 text-start-dynamic">
-                                    <div class="fw-bold small">@emp.FullName</div>
-                                </div>
-                                <div class="text-end-dynamic">
-                                    @if (!isPresent)
-                                    {
-                                        <button class="btn btn-success btn-sm px-3 rounded-pill" @onclick="() => ClockIn(emp.Id)">@CalendarManager.Translate("PCal_MainHome_BtnClockIn")</button>
-                                    }
-                                    else
-                                    {
-                                        <button class="btn btn-danger btn-sm px-3 rounded-pill" @onclick="() => ClockOut(lastRecord!.Id)">@CalendarManager.Translate("PCal_MainHome_BtnClockOut")</button>
-                                    }
+                            string statusLabel = !isPresent
+                                ? CalendarManager.Translate("PCal_MainHome_StatusAbsent")
+                                : (isByAdmin
+                                    ? CalendarManager.Translate("PCal_MainHome_StatusPresentByAdmin")
+                                    : CalendarManager.Translate("PCal_MainHome_StatusPresent"));
+
+                            string statusBadgeClass = isPresent ? "bg-success" : "bg-danger";
+                            string cardBorderClass = isPresent ? "kiosk-card-present" : "kiosk-card-absent";
+
+                            <div class="col-6 col-lg-4">
+
+                                <div class="kiosk-emp-card @cardBorderClass h-100 d-flex flex-column align-items-center justify-content-between text-center p-2 p-md-3"
+                                     @onclick="() => OpenKioskEmployeeProfile(emp)">
+
+                                    @* تصویر بزرگ مربع‌شکل کارمند همراه با نقطه نشانگر وضعیت *@
+                                    <div class="kiosk-avatar-box mb-2">
+                                        @if (!string.IsNullOrEmpty(emp.ImagePath))
+                                        {
+                                            <img src="@emp.ImagePath" alt="@emp.FullName" class="kiosk-avatar-large shadow-sm" />
+                                        }
+                                        else
+                                        {
+                                            <div class="kiosk-avatar-large bg-secondary text-white d-flex align-items-center justify-content-center shadow-sm">
+                                                <span style="font-size: 38px;">👤</span>
+                                            </div>
+                                        }
+                                        <span class="kiosk-status-dot" style="background-color: @(isPresent ? "#198754" : "#dc3545");"></span>
+                                    </div>
+
+                                    @* نام و نام خانوادگی کارمند زیر تصویر *@
+                                    <div class="fw-bold text-dark kiosk-emp-name mb-1">
+                                        @emp.FullName
+                                    </div>
+
+                                    @* نشانگر وضعیت سه‌حالته (غایب قرمز / حاضر سبز / حاضر ثبت ادمین سبز) *@
+                                    <span class="badge @statusBadgeClass rounded-pill px-2 py-1 kiosk-status-badge">
+                                        @statusLabel
+                                    </span>
                                 </div>
                             </div>
-                        </div>
-                    }
+                        }
+                    </div>
                 }
             </div>
-
         }
     </div>
+    @* پنجره پروفایل شیشه‌ای (Glassmorphism) کارمند و ثبت ورود/خروج *@
+    @if (showKioskProfileModal && selectedKioskEmployee != null && isAnyAdminLoggedIn)
+    {
+        bool isRtlModal = CurrentLanguage == "fa" || CurrentLanguage == "ar";
+        var modalActiveRec = GetActiveOpenAttendance(selectedKioskEmployee.Id);
+        bool modalIsPresent = modalActiveRec != null;
+        bool modalIsByAdmin = IsPresentRecordedByAdmin(modalActiveRec);
+
+        string modalStatusLabel = !modalIsPresent
+            ? CalendarManager.Translate("PCal_MainHome_StatusAbsent")
+            : (modalIsByAdmin
+                ? CalendarManager.Translate("PCal_MainHome_StatusPresentByAdmin")
+                : CalendarManager.Translate("PCal_MainHome_StatusPresent"));
+
+        <div class="kiosk-modal-backdrop" @onmousedown="CloseKioskEmployeeProfile">
+            <div class="modal-animation-fade kiosk-glass-modal"
+                 style="direction: @(isRtlModal ? "rtl" : "ltr"); text-align: @(isRtlModal ? "right" : "left");"
+                 @onclick:stopPropagation
+                 @onmousedown:stopPropagation>
+
+                @* هدر شیشه‌ای پنجره پروفایل *@
+                <div class="kiosk-glass-header d-flex justify-content-between align-items-center px-3 py-2.5">
+                    <span class="fw-bold text-dark" style="font-size: 13.5px;">
+                        👤 @CalendarManager.Translate("PCal_Kiosk_ProfileModalTitle")
+                    </span>
+                    <button type="button" class="kiosk-glass-close-btn" @onclick="CloseKioskEmployeeProfile">✕</button>
+                </div>
+
+                <div class="p-3 p-md-4">
+                    @* تصویر بزرگ کارمند، نام کامل و نشان وضعیت *@
+                    <div class="d-flex flex-column align-items-center text-center mb-3">
+                        <div class="kiosk-glass-avatar-ring @(modalIsPresent ? "ring-present" : "ring-absent") mb-2">
+                            @if (!string.IsNullOrEmpty(selectedKioskEmployee.ImagePath))
+                            {
+                                <img src="@selectedKioskEmployee.ImagePath" alt="@selectedKioskEmployee.FullName" class="kiosk-modal-avatar-img" />
+                            }
+                            else
+                            {
+                                <span style="font-size: 56px;">👤</span>
+                            }
+                        </div>
+
+                        <h5 class="fw-bold text-dark m-0 mb-1.5" style="font-size: 18px;">
+                            @selectedKioskEmployee.FullName
+                        </h5>
+
+                        <span class="badge @(modalIsPresent ? "bg-success" : "bg-danger") rounded-pill px-3 py-1.5 shadow-sm" style="font-size: 11.5px;">
+                            @modalStatusLabel
+                        </span>
+                    </div>
+
+                    @* کارت‌های اطلاعاتی شیشه‌ای محل کار، شغل و تقویم امروز *@
+                    <div class="d-flex flex-column gap-2 mb-3">
+                        <div class="kiosk-glass-info-row">
+                            <span class="text-muted fw-bold small">🏢 @CalendarManager.Translate("PCal_Kiosk_WorkplaceLabel")</span>
+                            <span class="fw-bold text-primary small">@GetEmployeeWorkplaceText(selectedKioskEmployee)</span>
+                        </div>
+
+                        <div class="kiosk-glass-info-row">
+                            <span class="text-muted fw-bold small">💼 @CalendarManager.Translate("PCal_Kiosk_JobTitleLabel")</span>
+                            <span class="fw-bold text-dark small">@GetEmployeeJobTitleText(selectedKioskEmployee)</span>
+                        </div>
+
+                        <div class="kiosk-glass-info-row">
+                            <span class="text-muted fw-bold small">📅 @CalendarManager.Translate("PCal_Kiosk_TodayDateLabel")</span>
+                            <div class="d-flex flex-column align-items-end">
+                                <span class="fw-bold text-dark small">@CalendarManager.GetDynamicDayName(DateTime.Now) - @CalendarManager.GetDynamicFormattedDate(DateTime.Now)</span>
+                                <span class="badge bg-dark bg-opacity-75 text-warning mt-1" style="font-size: 10px;">
+                                    @GetActiveCalendarTypeLabel()
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    @* دکمه‌های شیشه‌ای ثبت ورود/خروج و بستن پنجره *@
+                    <div class="d-flex gap-2 pt-1">
+                        @if (!modalIsPresent)
+                        {
+                            <button type="button"
+                                    disabled="@isProcessingAttendance"
+                                    class="btn btn-success fw-bold flex-grow-1 py-2.5 kiosk-glass-action-btn"
+                                    @onclick="() => ClockIn(selectedKioskEmployee.Id)">
+                                ✓ @CalendarManager.Translate("PCal_MainHome_BtnClockIn")
+                            </button>
+                        }
+                        else
+                        {
+                            <button type="button"
+                                    disabled="@isProcessingAttendance"
+                                    class="btn btn-danger fw-bold flex-grow-1 py-2.5 kiosk-glass-action-btn"
+                                    @onclick="() => ClockOut(modalActiveRec!.Id)">
+                                ✕ @CalendarManager.Translate("PCal_MainHome_BtnClockOut")
+                            </button>
+                        }
+
+                        <button type="button"
+                                disabled="@isProcessingAttendance"
+                                class="btn kiosk-glass-secondary-btn fw-bold px-3 py-2.5"
+                                @onclick="CloseKioskEmployeeProfile">
+                            @CalendarManager.Translate("PCal_MainHome_CloseBtn")
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
 
     <ToastNotification @bind-Show="showToast"
                        Items="@ActiveToastList"
@@ -287,9 +288,4 @@
                        AdminId="@AdminState.CurrentOnlineAdmin?.Id"
                        AdminUsername="@(AdminState.CurrentOnlineAdmin?.Username ?? "Kiosk")"
                        TargetEmployee="@toastTargetEmployee" />
-
-
-
-
-
 </div>

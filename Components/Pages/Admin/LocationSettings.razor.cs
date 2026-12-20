@@ -105,19 +105,28 @@ namespace sqlite_web.Components.Pages.Admin
             try
             {
                 string title = NewMainCategoryTitle.Trim();
-                await GeoService.AddPersonnelCategoryAsync(title, level: 1, parentId: null);
+                bool added = await GeoService.AddPersonnelCategoryAsync(
+                    title,
+                    level: 1,
+                    parentId: null,
+                    actorAdminId: AdminState.CurrentOnlineAdmin?.Id
+                );
 
-                NewMainCategoryTitle = string.Empty;
-                await LoadAllDataAsync();
+                if (added)
+                {
+                    NewMainCategoryTitle = string.Empty;
+                    await LoadAllDataAsync();
 
-                string coloredTitle = $"<span style='color: #dc3545; font-weight: 900;'>«{title}»</span>";
-                TriggerToast("Location", "AllowedLocation", "PCal_Loc_CategoryAddedLog", new object[] { coloredTitle }, false);
+                    string coloredTitle = $"<span style='color: #dc3545; font-weight: 900;'>«{title}»</span>";
+                    TriggerToast("Location", "AllowedLocation", "PCal_Loc_CategoryAddedLog", new object[] { coloredTitle }, false);
+                }
             }
             catch (Exception ex)
             {
                 await ErrorLogger.LogBackendErrorAsync("LocationSettings.AddMainCategory", ex, AdminState.CurrentOnlineAdmin?.Id, AdminState.adminUsername, null, CurrentLanguage);
             }
         }
+
 
         // افزودن کتگوری فرزند اول (سطح ۲) زیرمجموعه یک کتگوری اصلی از طریق سرویس
         protected async Task AddSub1CategoryAsync()
@@ -126,19 +135,28 @@ namespace sqlite_web.Components.Pages.Admin
             try
             {
                 string title = NewSub1CategoryTitle.Trim();
-                await GeoService.AddPersonnelCategoryAsync(title, level: 2, parentId: SelectedParentForSub1);
+                bool added = await GeoService.AddPersonnelCategoryAsync(
+                    title,
+                    level: 2,
+                    parentId: SelectedParentForSub1,
+                    actorAdminId: AdminState.CurrentOnlineAdmin?.Id
+                );
 
-                NewSub1CategoryTitle = string.Empty;
-                await LoadAllDataAsync();
+                if (added)
+                {
+                    NewSub1CategoryTitle = string.Empty;
+                    await LoadAllDataAsync();
 
-                string coloredTitle = $"<span style='color: #dc3545; font-weight: 900;'>«{title}»</span>";
-                TriggerToast("Location", "AllowedLocation", "PCal_Loc_CategoryAddedLog", new object[] { coloredTitle }, false);
+                    string coloredTitle = $"<span style='color: #dc3545; font-weight: 900;'>«{title}»</span>";
+                    TriggerToast("Location", "AllowedLocation", "PCal_Loc_CategoryAddedLog", new object[] { coloredTitle }, false);
+                }
             }
             catch (Exception ex)
             {
                 await ErrorLogger.LogBackendErrorAsync("LocationSettings.AddSub1Category", ex, AdminState.CurrentOnlineAdmin?.Id, AdminState.adminUsername, null, CurrentLanguage);
             }
         }
+
 
         // افزودن کتگوری فرزند دوم (سطح ۳ - عنوان کاری) زیرمجموعه کتگوری فرزند اول از طریق سرویس
         protected async Task AddSub2CategoryAsync()
@@ -147,19 +165,28 @@ namespace sqlite_web.Components.Pages.Admin
             try
             {
                 string title = NewSub2CategoryTitle.Trim();
-                await GeoService.AddPersonnelCategoryAsync(title, level: 3, parentId: SelectedParentForSub2);
+                bool added = await GeoService.AddPersonnelCategoryAsync(
+                    title,
+                    level: 3,
+                    parentId: SelectedParentForSub2,
+                    actorAdminId: AdminState.CurrentOnlineAdmin?.Id
+                );
 
-                NewSub2CategoryTitle = string.Empty;
-                await LoadAllDataAsync();
+                if (added)
+                {
+                    NewSub2CategoryTitle = string.Empty;
+                    await LoadAllDataAsync();
 
-                string coloredTitle = $"<span style='color: #dc3545; font-weight: 900;'>«{title}»</span>";
-                TriggerToast("Location", "AllowedLocation", "PCal_Loc_CategoryAddedLog", new object[] { coloredTitle }, false);
+                    string coloredTitle = $"<span style='color: #dc3545; font-weight: 900;'>«{title}»</span>";
+                    TriggerToast("Location", "AllowedLocation", "PCal_Loc_CategoryAddedLog", new object[] { coloredTitle }, false);
+                }
             }
             catch (Exception ex)
             {
                 await ErrorLogger.LogBackendErrorAsync("LocationSettings.AddSub2Category", ex, AdminState.CurrentOnlineAdmin?.Id, AdminState.adminUsername, null, CurrentLanguage);
             }
         }
+
         // باز کردن مودال ثبت مکان مجاز جدید و بازنشانی مقادیر فرم
         protected void OpenAddLocationModal()
         {
@@ -236,16 +263,18 @@ namespace sqlite_web.Components.Pages.Admin
 
                 int? editId = (IsLocationEditMode && EditingLocationId > 0) ? EditingLocationId : null;
                 bool saved = await GeoService.SaveOrUpdateAllowedLocationAsync(
-                    editingId: editId,
-                    name: cleanName,
-                    latitude: lat,
-                    longitude: lon,
-                    radiusMeters: LocRadiusMeters,
-                    isActive: LocIsActive,
-                    mainCatId: LocAllowedMainCatId > 0 ? LocAllowedMainCatId : null,
-                    sub1CatId: LocAllowedSub1CatId > 0 ? LocAllowedSub1CatId : null,
-                    sub2CatId: LocAllowedSub2CatId > 0 ? LocAllowedSub2CatId : null
-                );
+     editingId: editId,
+     name: cleanName,
+     latitude: lat,
+     longitude: lon,
+     radiusMeters: LocRadiusMeters,
+     isActive: LocIsActive,
+     mainCatId: LocAllowedMainCatId > 0 ? LocAllowedMainCatId : null,
+     sub1CatId: LocAllowedSub1CatId > 0 ? LocAllowedSub1CatId : null,
+     sub2CatId: LocAllowedSub2CatId > 0 ? LocAllowedSub2CatId : null,
+     actorAdminId: AdminState.CurrentOnlineAdmin?.Id
+ );
+
 
                 if (saved)
                 {
@@ -288,7 +317,7 @@ namespace sqlite_web.Components.Pages.Admin
 
                 if (DeleteTargetType == "Location")
                 {
-                    bool deleted = await GeoService.DeleteAllowedLocationAsync(DeleteTargetId);
+                    bool deleted = await GeoService.DeleteAllowedLocationAsync(DeleteTargetId, AdminState.CurrentOnlineAdmin?.Id);
                     if (deleted)
                     {
                         TriggerToast("Location", "AllowedLocation", "PCal_Loc_LocationDeletedLog", new object[] { coloredName }, false);
@@ -296,7 +325,7 @@ namespace sqlite_web.Components.Pages.Admin
                 }
                 else if (DeleteTargetType == "Category")
                 {
-                    bool deleted = await GeoService.DeletePersonnelCategoryAsync(DeleteTargetId);
+                    bool deleted = await GeoService.DeletePersonnelCategoryAsync(DeleteTargetId, AdminState.CurrentOnlineAdmin?.Id);
                     if (deleted)
                     {
                         TriggerToast("Location", "AllowedLocation", "PCal_Loc_CategoryDeletedLog", new object[] { coloredName }, false);

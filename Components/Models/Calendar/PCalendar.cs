@@ -502,6 +502,16 @@ namespace sqlite_web.Components.Models.Calendar
                 { "PCal_Archive_EndBeforeStartErr", new Dictionary<string, string> { { "fa", "ساعت خروج باید بزرگ‌تر از ساعت ورود باشد." }, { "en", "Clock-out time must be later than clock-in time." }, { "tr", "Çıkış saati giriş saatinden büyük olmalıdır." }, { "ar", "يجب أن يكون وقت الخروج أكبر من وقت الدخول." } } },
                 { "PCal_Archive_DuplicateTimeErr", new Dictionary<string, string> { { "fa", "این بازه زمانی ({0} تا {1}) قبلاً در همین روز ثبت شده است و امکان ثبت تایم تکراری وجود ندارد." }, { "en", "This time range ({0} to {1}) is already recorded on this day; duplicate entries are not allowed." }, { "tr", "Bu zaman aralığı ({0} - {1}) bu gün için zaten kayıtlı; mükerrer kayıt yapılamaz." }, { "ar", "هذا النطاق الزمني ({0} إلى {1}) مسجل مسبقاً في نفس اليوم ولا يمكن تكراره." } } },
                 { "PCal_Archive_OverlapTimeErr", new Dictionary<string, string> { { "fa", "تداخل زمانی: بازه انتخابی ({0} تا {1}) با تردد ثبت‌شده ({2} تا {3}) هم‌پوشانی دارد." }, { "en", "Time overlap: Selected range ({0} to {1}) overlaps with existing record ({2} to {3})." }, { "tr", "Zaman çakışması: Seçilen aralık ({0} - {1}) mevcut kayıt ({2} - {3}) ile çakışıyor." }, { "ar", "تداخل زمني: النطاق المحدد ({0} إلى {1}) يتداخل مع السجل الموجود ({2} إلى {3})." } } },
+                // کلیدهای کارت‌های دو ستونه کیوسک و مودال پروفایل/تردد کارمند
+                { "PCal_MainHome_StatusPresentByAdmin", new Dictionary<string, string> { { "fa", "حاضر (ثبت ادمین)" }, { "en", "Present (By Admin)" }, { "tr", "Mevcut (Yönetici Kaydı)" }, { "ar", "حاضر (بواسطة المدير)" } } },
+                { "PCal_Kiosk_ProfileModalTitle", new Dictionary<string, string> { { "fa", "پروفایل پرسنل و ثبت تردد" }, { "en", "Employee Profile & Attendance" }, { "tr", "Personel Profili ve Geçiş Kaydı" }, { "ar", "ملف الموظف وتسجيل الحضور" } } },
+                { "PCal_Kiosk_WorkplaceLabel", new Dictionary<string, string> { { "fa", "محل کار / واحد:" }, { "en", "Workplace / Dept:" }, { "tr", "Çalışma Yeri / Birim:" }, { "ar", "مكان العمل / القسم:" } } },
+                { "PCal_Kiosk_JobTitleLabel", new Dictionary<string, string> { { "fa", "شغل / سمت:" }, { "en", "Job Title:" }, { "tr", "Unvan / Görev:" }, { "ar", "المسمى الوظيفي:" } } },
+                { "PCal_Kiosk_TodayDateLabel", new Dictionary<string, string> { { "fa", "تاریخ امروز:" }, { "en", "Today's Date:" }, { "tr", "Bugünün Tarihi:" }, { "ar", "تاريخ اليوم:" } } },
+                { "PCal_CalType_Persian", new Dictionary<string, string> { { "fa", "تقویم شمسی" }, { "en", "Persian Calendar" }, { "tr", "Hicri Şemsi Takvim" }, { "ar", "التقويم الشمسي" } } },
+                { "PCal_CalType_Gregorian", new Dictionary<string, string> { { "fa", "تقویم میلادی" }, { "en", "Gregorian Calendar" }, { "tr", "Miladi Takvim" }, { "ar", "التقويم الميلادي" } } },
+                { "PCal_CalType_Hijri", new Dictionary<string, string> { { "fa", "تقویم هجری قمری" }, { "en", "Hijri Calendar" }, { "tr", "Hicri Kameri Takvim" }, { "ar", "التقويم الهجري" } } },
+                { "PCal_CalType_Turkish", new Dictionary<string, string> { { "fa", "تقویم ترکی" }, { "en", "Turkish Calendar" }, { "tr", "Türkçe Takvim" }, { "ar", "التقويم التركي" } } },
 
             };
 

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Components;
-using Microsoft.EntityFrameworkCore;
 using sqlite_web.Components.Models;
 using sqlite_web.Services;
 
@@ -11,36 +10,57 @@ namespace sqlite_web.Components.Pages
 {
     public partial class Home : AppBaseComponent
     {
+        // تزریق سرویس وضعیت و امنیت مدیران
         [Inject] public AdminStateService AdminState { get; set; } = default!;
+
+        // تزریق سرویس موقعیت مکانی و اعتبارسنجی محدوده جغرافیایی
         [Inject] public GeoLocationService GeoService { get; set; } = default!;
+
+        // تزریق سرویس ایزوله مدیریت پرسنل، دسته‌بندی‌ها و ترددها
         [Inject] public PersonnelService PersonnelSvc { get; set; } = default!;
+
+        // تزریق سرویس مرکزی ثبت خطاهای سیستمی در تاریخچه اعلانات
         [Inject] public SystemErrorLoggerService ErrorLogger { get; set; } = default!;
 
-        private string message = "";
+        // نگهداری لیست پرسنل مجاز به نمایش در کیوسک
         private List<Employee> employees = new();
+
+        // نگهداری لیست کامل سوابق تردد جهت تشخیص وضعیت حضور لحظه‌ای
         private List<Attendance> allAttendances = new();
+
+        // نگهداری لیست کامل دسته‌بندی‌های سه‌سطحی پرسنل
         private List<PersonnelCategory> allCategories = new();
 
-        // متغیرهای نگهداری شناسه دسته‌بندی‌های انتخاب‌شده در سلکتورهای سه‌سطحی کیوسک
+        // شناسه‌های انتخاب‌شده در فیلترهای سه‌سطحی کیوسک
         private int SelectedMainCatId { get; set; } = 0;
         private int SelectedSub1CatId { get; set; } = 0;
         private int SelectedSub2CatId { get; set; } = 0;
 
-        // واکشی لیست‌های آبشاری هر سطح از طریق متدهای سرویس مشترک پرسنل
+        // استخراج لیست دسته‌بندی‌های سطح اول، دوم و سوم از سرویس پرسنل
         private List<PersonnelCategory> MainCategoriesList => PersonnelSvc.GetMainCategories(allCategories);
         private List<PersonnelCategory> Sub1CategoriesList => PersonnelSvc.GetSub1Categories(allCategories, SelectedMainCatId);
         private List<PersonnelCategory> Sub2CategoriesList => PersonnelSvc.GetSub2Categories(allCategories, SelectedSub1CatId);
 
-        // Search
-        private string searchQuery = "";
+        // عبارت جستجوی متنی برای فیلتر آنی نام یا کد ملی پرسنل
+        private string searchQuery = string.Empty;
 
+        // بررسی فعال بودن نشست مدیریتی برای مجوز نمایش کیوسک
         private bool isAnyAdminLoggedIn => AdminState.IsAuthorized;
 
-        // فیلتر هم‌زمان لیست نمایش کیوسک با استفاده از متد مشترک سرویس پرسنل
+        // نگهداری کارمند انتخاب‌شده جهت نمایش در پنجره پروفایل و ثبت تردد کیوسک
+        private Employee? selectedKioskEmployee;
+
+        // کنترل وضعیت باز یا بسته بودن پنجره پروفایل کیوسک
+        private bool showKioskProfileModal = false;
+
+        // جلوگیری از ارسال هم‌زمان درخواست‌های تکراری ثبت ورود یا خروج
+        private bool isProcessingAttendance = false;
+
+        // اعمال هم‌زمان فیلتر دسته‌بندی سه‌سطحی و عبارت جستجو روی لیست پرسنل
         private IEnumerable<Employee> DisplayEmployees =>
             PersonnelSvc.FilterEmployees(employees, SelectedMainCatId, SelectedSub1CatId, SelectedSub2CatId, searchQuery);
 
-        // تغییر کتگوری اصلی، بازنشانی فرزندان و ذخیره دائمی انتخاب در حافظه مرورگر همراه با ثبت خطای احتمالی
+        // تغییر فیلتر دسته اصلی، بازنشانی زیرمجموعه‌ها و ذخیره در حافظه مرورگر
         private async Task OnMainCatFilterChanged(ChangeEventArgs e)
         {
             SelectedMainCatId = int.TryParse(e.Value?.ToString(), out int id) ? id : 0;
@@ -57,50 +77,41 @@ namespace sqlite_web.Components.Pages
             }
         }
 
-
-        // تغییر کتگوری فرزند اول و بازنشانی خودکار سلکتور فرزند دوم
+        // تغییر فیلتر دسته سطح دوم و بازنشانی دسته سطح سوم
         private void OnSub1CatFilterChanged(ChangeEventArgs e)
         {
             SelectedSub1CatId = int.TryParse(e.Value?.ToString(), out int id) ? id : 0;
             SelectedSub2CatId = 0;
         }
 
+        // بررسی دسترسی امنیتی، بازیابی زبان و تقویم فعال و بارگذاری داده‌های اولیه کیوسک
         protected override async Task OnAfterRenderAsync(bool firstRender)
         {
             if (firstRender)
             {
-                // ۱. بررسی دسترسی و لایه امنیتی ادمین به صفحه اصلی
+                // راستی‌آزمایی اصالت توکن نشست مدیر برای فعال‌سازی کیوسک
                 await AdminState.CheckAccessAndRedirectAsync();
 
                 try
                 {
-                    // ۲. فراخوانی متد لود زبان و تقویم از کلاس پایه اختصاصی
+                    // بازیابی زبان و نوع تقویم انتخاب‌شده از حافظه رمزنگاری‌شده مرورگر
                     await LoadStoredLanguageAndCalendarAsync();
 
-                    // ۳. تزریق مستقیم زبان و تنظیمات تقویم به شیء مدیریت تقویم
                     if (CalendarManager != null)
                     {
-                        CalendarManager.GetType().GetProperty("CurrentLanguage")?.SetValue(CalendarManager, CurrentLanguage);
-
-                        var calendarResult = await LocalStorage.GetAsync<bool>("UsePersianCalendarSetting");
-                        if (calendarResult.Success)
-                        {
-                            CalendarManager.UsePersianCalendar = calendarResult.Value;
-                        }
+                        CalendarManager.CurrentLanguage = CurrentLanguage;
                     }
                 }
                 catch (Exception ex)
                 {
-                    // ثبت خطای ارتباط با حافظه مرورگر هنگام بازیابی تنظیمات زبان و تقویم در سرور
                     await ErrorLogger.LogBackendErrorAsync("Home.OnAfterRenderStorage", ex, AdminState.CurrentOnlineAdmin?.Id, AdminState.adminUsername, null, CurrentLanguage);
                 }
 
-                // ۴. بارگذاری اطلاعات کارمندان و رکوردها پس از همگام‌سازی کامل زبان
+                // بارگذاری پرسنل، ترددها و دسته‌ها تنها در صورت مجاز بودن نشست
                 if (AdminState.IsAuthorized)
                 {
                     await LoadData();
 
-                    // بازیابی دسته اصلی انتخاب‌شده قبلی از حافظه مرورگر در صورت وجود در لیست دسته‌بندی‌ها
                     try
                     {
                         var savedMainCat = await LocalStorage.GetAsync<int>("KioskSelectedMainCatId");
@@ -111,18 +122,15 @@ namespace sqlite_web.Components.Pages
                     }
                     catch (Exception ex)
                     {
-                        // ثبت خطای بازیابی دسته اصلی انتخاب‌شده از حافظه مرورگر در سرور
                         await ErrorLogger.LogBackendErrorAsync("Home.LoadMainCategoryStorage", ex, AdminState.CurrentOnlineAdmin?.Id, AdminState.adminUsername, null, CurrentLanguage);
                     }
                 }
 
-                // ۵. اجبار کامل کامپوننت به بازرندری و رندر متون ترجمه‌شده جدید
                 await InvokeAsync(StateHasChanged);
             }
         }
 
-
-        // بارگذاری ایزوله پرسنل مجاز به نمایش در کیوسک، دسته‌بندی‌های سه‌سطحی و سوابق تردد از سرویس مشترک
+        // واکشی ایزوله پرسنل مجاز به نمایش در کیوسک، ترددها و دسته‌بندی‌ها از سرویس پرسنل
         private async Task LoadData()
         {
             try
@@ -130,6 +138,12 @@ namespace sqlite_web.Components.Pages
                 employees = await PersonnelSvc.GetEmployeesAsync(onlyVisibleInKiosk: true);
                 allAttendances = await PersonnelSvc.GetAllAttendancesAsync();
                 allCategories = await PersonnelSvc.GetAllCategoriesAsync();
+
+                // همگام‌سازی شیء کارمند باز در مودال در صورت به‌روزرسانی داده‌ها
+                if (selectedKioskEmployee != null)
+                {
+                    selectedKioskEmployee = employees.FirstOrDefault(e => e.Id == selectedKioskEmployee.Id);
+                }
             }
             catch (Exception ex)
             {
@@ -144,29 +158,95 @@ namespace sqlite_web.Components.Pages
             }
         }
 
-        private void ClearSearch()
+        // پاکسازی عبارت جستجوی متنی
+        private void ClearSearch() => searchQuery = string.Empty;
+
+        // واکشی آخرین رکورد تردد باز کارمند در صورت حضور فعال
+        private Attendance? GetActiveOpenAttendance(int employeeId)
         {
-            searchQuery = "";
+            return allAttendances
+                .Where(a => a.EmployeeId == employeeId && a.ClockOutTime == null)
+                .OrderByDescending(a => a.ClockInTime)
+                .FirstOrDefault();
         }
 
-        // ثبت ورود پرسنل در کیوسک از طریق سرویس پرسنل همراه با بررسی محدوده مکانی و ثبت بی‌صدای مختصات
+        // تشخیص اینکه آیا حضور فعلی کارمند توسط ادمین ثبت شده است یا خیر
+        private bool IsPresentRecordedByAdmin(Attendance? activeRecord)
+        {
+            if (activeRecord == null) return false;
+            return activeRecord.EntrySource == "AdminFast" || activeRecord.EntrySource == "AdminManual";
+        }
+        // باز کردن پنجره پروفایل و ثبت تردد برای کارمند انتخاب‌شده
+        private void OpenKioskEmployeeProfile(Employee emp)
+        {
+            if (!isAnyAdminLoggedIn || emp == null || emp.IsHiddenFromKiosk) return;
+            selectedKioskEmployee = emp;
+            showKioskProfileModal = true;
+        }
+
+        // بستن پنجره پروفایل کیوسک و پاکسازی انتخاب فعلی
+        private void CloseKioskEmployeeProfile()
+        {
+            showKioskProfileModal = false;
+            selectedKioskEmployee = null;
+        }
+
+        // استخراج محل کار و واحد سازمانی کارمند از سطوح اول و دوم دسته‌بندی
+        private string GetEmployeeWorkplaceText(Employee emp)
+        {
+            var parts = new List<string>();
+            if (emp.MainCategory != null && !string.IsNullOrWhiteSpace(emp.MainCategory.Title))
+                parts.Add(emp.MainCategory.Title);
+            if (emp.SubCategory1 != null && !string.IsNullOrWhiteSpace(emp.SubCategory1.Title))
+                parts.Add(emp.SubCategory1.Title);
+
+            return parts.Any() ? string.Join(" / ", parts) : "-";
+        }
+
+        // استخراج عنوان شغلی کارمند از سطح سوم دسته‌بندی
+        private string GetEmployeeJobTitleText(Employee emp)
+        {
+            if (emp.SubCategory2 != null && !string.IsNullOrWhiteSpace(emp.SubCategory2.Title))
+                return emp.SubCategory2.Title;
+
+            return "-";
+        }
+
+        // استخراج نام ترجمه‌شده نوع تقویم فعال سیستم
+        private string GetActiveCalendarTypeLabel()
+        {
+            string calKey = (CalendarManager?.CalendarType ?? "Persian") switch
+            {
+                "Gregorian" => "PCal_CalType_Gregorian",
+                "Hijri" => "PCal_CalType_Hijri",
+                "Turkish" => "PCal_CalType_Turkish",
+                _ => "PCal_CalType_Persian"
+            };
+            return CalendarManager.Translate(calKey);
+        }
+
+        // ثبت ورود پرسنل در کیوسک با راستی‌آزمایی مجوز دستگاه، موقعیت مکانی و ثبت اعلان در سرور
         private async Task ClockIn(int employeeId)
         {
-            // واکشی اطلاعات کارمند هدف از لیست حافظه یا سرویس پرسنل
-            var targetEmp = employees.FirstOrDefault(e => e.Id == employeeId);
+            // جلوگیری از ثبت در صورت غیرمجاز بودن نشست یا در حال پردازش بودن درخواست قبلی
+            if (!isAnyAdminLoggedIn || isProcessingAttendance) return;
 
+            var targetEmp = employees.FirstOrDefault(e => e.Id == employeeId);
+            if (targetEmp == null || targetEmp.IsHiddenFromKiosk) return;
+
+            isProcessingAttendance = true;
             try
             {
-                // اعتبارسنجی موقعیت مکانی فعلی دستگاه نسبت به مکان‌های مجاز دسته‌بندی کارمند
+                // بررسی مجوز موقعیت مکانی فعلی دستگاه نسبت به محدوده مجاز دسته‌بندی کارمند
                 var locCheck = await GeoService.ValidateEmployeeLocationAsync(targetEmp);
                 if (!locCheck.IsAllowed)
                 {
-                    string empDisplayName = targetEmp?.FullName ?? "-";
+                    string empDisplayName = targetEmp.FullName ?? "-";
                     object[] errorArgs = locCheck.ErrorKey == "PCal_Loc_OutOfRange"
                         ? new object[] { empDisplayName, locCheck.ClosestDistanceMeters }
                         : new object[] { empDisplayName };
 
-                    // نمایش خطای خارج از محدوده یا عدم دسترسی موقعیت به کاربر و ثبت در اعلانات مکانی
+                    // نمایش خطای خارج از محدوده یا عدم دسترسی موقعیت و ثبت در تاریخچه اعلانات
                     TriggerToast(
                         category: "Location",
                         subCategory: "PersonnelLocation",
@@ -178,7 +258,7 @@ namespace sqlite_web.Components.Pages
                     return;
                 }
 
-                // ارسال درخواست ثبت ورود به سرویس پرسنل با بررسی هم‌زمان نبود تردد باز قبلی
+                // ثبت ایزوله رکورد ورود از طریق سرویس پرسنل همراه با جلوگیری از تردد باز تکراری
                 var now = DateTime.Now;
                 string? matchedLoc = locCheck.MatchedLocationName == "FreeMode" ? null : locCheck.MatchedLocationName;
                 var clockInResult = await PersonnelSvc.RecordClockInAsync(
@@ -190,7 +270,7 @@ namespace sqlite_web.Components.Pages
                     adminId: AdminState.CurrentOnlineAdmin?.Id
                 );
 
-                // در صورت داشتن تردد باز فعال قبلی، پیام هشدار به کاربر نمایش داده می‌شود
+                // نمایش هشدار در صورت وجود تردد باز قبلی برای کارمند
                 if (!clockInResult.Success)
                 {
                     TriggerToast(
@@ -203,10 +283,11 @@ namespace sqlite_web.Components.Pages
                     return;
                 }
 
-                var empName = targetEmp?.FullName ?? CalendarManager.Translate("PCal_MainHome_DefaultUser");
+                var empName = targetEmp.FullName ?? CalendarManager.Translate("PCal_MainHome_DefaultUser");
                 await LoadData();
+                CloseKioskEmployeeProfile();
 
-                // نمایش اعلان شیشه‌ای موفقیت ورود به کارمند بدون افشای مختصات جغرافیایی روی صفحه
+                // نمایش اعلان شیشه‌ای موفقیت ثبت ورود و ذخیره در تاریخچه اعلانات سرور
                 TriggerToast(
                     category: "Kiosk",
                     subCategory: "Attendance",
@@ -218,7 +299,7 @@ namespace sqlite_web.Components.Pages
                     eventTime: now.ToString("HH:mm:ss")
                 );
 
-                // ثبت بی‌صدای مختصات مکانی ورود در جدول اعلانات سرور جهت گزارش‌گیری سوپر ادمین
+                // ثبت بی‌صدای مختصات مکانی ورود در جدول اعلانات سرور
                 if (!string.IsNullOrEmpty(locCheck.Coordinates))
                 {
                     string locTitle = matchedLoc ?? "-";
@@ -236,7 +317,6 @@ namespace sqlite_web.Components.Pages
             }
             catch (Exception ex)
             {
-                // ثبت جزئیات خطای فنی سرور در لاگر مرکزی و نمایش هشدار خطا به کاربر
                 await ErrorLogger.LogBackendErrorAsync("Home.ClockIn", ex, AdminState.CurrentOnlineAdmin?.Id, AdminState.adminUsername, targetEmp, CurrentLanguage);
                 TriggerToast(
                     category: "Kiosk",
@@ -247,30 +327,38 @@ namespace sqlite_web.Components.Pages
                     targetEmp: targetEmp
                 );
             }
+            finally
+            {
+                isProcessingAttendance = false;
+            }
         }
 
-        // ثبت خروج پرسنل در کیوسک از طریق سرویس پرسنل همراه با بررسی محدوده مکانی و ثبت بی‌صدای مختصات
+        // ثبت خروج پرسنل در کیوسک با راستی‌آزمایی مجوز دستگاه، موقعیت مکانی و ثبت اعلان در سرور
         private async Task ClockOut(int attendanceId)
         {
+            // جلوگیری از ثبت در صورت غیرمجاز بودن نشست یا در حال پردازش بودن درخواست قبلی
+            if (!isAnyAdminLoggedIn || isProcessingAttendance) return;
+
             Employee? targetEmp = null;
+            isProcessingAttendance = true;
             try
             {
-                // واکشی رکورد تردد باز از لیست حافظه جهت شناسایی کارمند مرتبط
-                var record = allAttendances.FirstOrDefault(a => a.Id == attendanceId);
+                var record = allAttendances.FirstOrDefault(a => a.Id == attendanceId && a.ClockOutTime == null);
                 if (record != null)
                 {
                     targetEmp = employees.FirstOrDefault(e => e.Id == record.EmployeeId);
+                    if (targetEmp == null || targetEmp.IsHiddenFromKiosk) return;
 
-                    // اعتبارسنجی موقعیت مکانی فعلی دستگاه در لحظه ثبت خروج کارمند
+                    // بررسی مجوز موقعیت مکانی فعلی دستگاه در لحظه ثبت خروج کارمند
                     var locCheck = await GeoService.ValidateEmployeeLocationAsync(targetEmp);
                     if (!locCheck.IsAllowed)
                     {
-                        string empDisplayName = targetEmp?.FullName ?? "-";
+                        string empDisplayName = targetEmp.FullName ?? "-";
                         object[] errorArgs = locCheck.ErrorKey == "PCal_Loc_OutOfRange"
                             ? new object[] { empDisplayName, locCheck.ClosestDistanceMeters }
                             : new object[] { empDisplayName };
 
-                        // نمایش خطای خارج از محدوده یا عدم دسترسی موقعیت به کاربر و ثبت در اعلانات مکانی
+                        // نمایش خطای خارج از محدوده یا عدم دسترسی موقعیت و ثبت در تاریخچه اعلانات
                         TriggerToast(
                             category: "Location",
                             subCategory: "PersonnelLocation",
@@ -282,7 +370,7 @@ namespace sqlite_web.Components.Pages
                         return;
                     }
 
-                    // به‌روزرسانی ساعت خروج و ذخیره مختصات جغرافیایی از طریق سرویس پرسنل
+                    // به‌روزرسانی زمان خروج و مختصات مکانی از طریق سرویس پرسنل
                     var now = DateTime.Now;
                     var updated = await PersonnelSvc.RecordClockOutAsync(
                         attendanceId: attendanceId,
@@ -293,10 +381,11 @@ namespace sqlite_web.Components.Pages
 
                     if (updated != null)
                     {
-                        var empName = targetEmp?.FullName ?? CalendarManager.Translate("PCal_MainHome_DefaultUser");
+                        var empName = targetEmp.FullName ?? CalendarManager.Translate("PCal_MainHome_DefaultUser");
                         await LoadData();
+                        CloseKioskEmployeeProfile();
 
-                        // نمایش اعلان شیشه‌ای موفقیت خروج به کارمند بدون افشای مختصات جغرافیایی روی صفحه
+                        // نمایش اعلان شیشه‌ای موفقیت ثبت خروج و ذخیره در تاریخچه اعلانات سرور
                         TriggerToast(
                             category: "Kiosk",
                             subCategory: "Attendance",
@@ -308,7 +397,7 @@ namespace sqlite_web.Components.Pages
                             eventTime: now.ToString("HH:mm:ss")
                         );
 
-                        // ثبت بی‌صدای مختصات مکانی خروج در جدول اعلانات سرور جهت گزارش‌گیری سوپر ادمین
+                        // ثبت بی‌صدای مختصات مکانی خروج در جدول اعلانات سرور
                         if (!string.IsNullOrEmpty(locCheck.Coordinates))
                         {
                             string locTitle = locCheck.MatchedLocationName == "FreeMode" ? "-" : locCheck.MatchedLocationName;
@@ -328,7 +417,6 @@ namespace sqlite_web.Components.Pages
             }
             catch (Exception ex)
             {
-                // ثبت جزئیات خطای فنی سرور در لاگر مرکزی و نمایش هشدار خطا به کاربر
                 await ErrorLogger.LogBackendErrorAsync("Home.ClockOut", ex, AdminState.CurrentOnlineAdmin?.Id, AdminState.adminUsername, targetEmp, CurrentLanguage);
                 TriggerToast(
                     category: "Kiosk",
@@ -339,8 +427,10 @@ namespace sqlite_web.Components.Pages
                     targetEmp: targetEmp
                 );
             }
+            finally
+            {
+                isProcessingAttendance = false;
+            }
         }
-
-
     }
 }
