@@ -512,7 +512,10 @@ namespace sqlite_web.Components.Models.Calendar
                 { "PCal_CalType_Gregorian", new Dictionary<string, string> { { "fa", "تقویم میلادی" }, { "en", "Gregorian Calendar" }, { "tr", "Miladi Takvim" }, { "ar", "التقويم الميلادي" } } },
                 { "PCal_CalType_Hijri", new Dictionary<string, string> { { "fa", "تقویم هجری قمری" }, { "en", "Hijri Calendar" }, { "tr", "Hicri Kameri Takvim" }, { "ar", "التقويم الهجري" } } },
                 { "PCal_CalType_Turkish", new Dictionary<string, string> { { "fa", "تقویم ترکی" }, { "en", "Turkish Calendar" }, { "tr", "Türkçe Takvim" }, { "ar", "التقويم التركي" } } },
-
+                // کلیدهای دسترسی سریع در ماژول پروفایل شیشه‌ای
+                { "PCal_Profile_QuickLinksTitle", new Dictionary<string, string> { { "fa", "دسترسی مستقیم به صفحات پرونده:" }, { "en", "Quick Access to Employee Pages:" }, { "tr", "Personel Sayfalarına Hızlı Erişim:" }, { "ar", "الوصول السريع إلى صفحات الموظف:" } } },
+                { "PCal_Profile_OpenFinalArchiveBtn", new Dictionary<string, string> { { "fa", "ثبت نهایی کارکرد" }, { "en", "Finalize Timesheet" }, { "tr", "Kesin Puantaj" }, { "ar", "اعتماد الدوام النهائي" } } },
+                { "PCal_Profile_ActivityPlaceLabel", new Dictionary<string, string> { { "fa", "محل فعالیت / شغل:" }, { "en", "Workplace / Role:" }, { "tr", "Çalışma Yeri / Görev:" }, { "ar", "مكان العمل / الوظيفة:" } } },
             };
 
             if (translations.ContainsKey(key) && translations[key].ContainsKey(CurrentLanguage))

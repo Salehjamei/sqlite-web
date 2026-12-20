@@ -2,292 +2,388 @@
 @using sqlite_web.Components.Models
 @using sqlite_web.Components.Models.Admin
 
-@* ماژول مستقل نمایش پرونده و پروفایل جامع مدیران سیستم و پرسنل *@
+@* ماژول مستقل نمایش پروفایل شیشه‌ای (Glassmorphism) مدیران و پرسنل همراه با دسترسی سریع به صفحات کارمند *@
 @if (Show)
 {
     bool isRtl = CurrentLanguage == "fa" || CurrentLanguage == "ar";
+    bool canEditEmp = AdminState.isCurrentUserSuperAdmin || (AdminState.CurrentOnlineAdmin?.CanEditEmployee ?? false);
 
-    @* پس‌زمینه تیره مودال همراه با قابلیت بستن با کلیک بیرون از کادر *@
-    <div style="position: fixed !important; inset: 0; background-color: rgba(0, 0, 0, 0.65); z-index: 999999 !important; display: flex; justify-content: center; align-items: center; padding: 15px;"
-         @onmousedown="CloseModalAsync">
-
-        @* بدنه مودال پروفایل با انیمیشن ورود، سازگاری با تم شب/روز و اسکرول داخلی *@
-        <div class="modal-animation-fade theme-modal-box rounded shadow-lg w-100"
-             style="max-width: 490px; max-height: 92vh; overflow-y: auto; direction: @(isRtl ? "rtl" : "ltr"); text-align: @(isRtl ? "right" : "left"); font-family: Tahoma;"
+    <div class="pm-glass-backdrop" @onmousedown="CloseModalAsync">
+        <div class="modal-animation-fade pm-glass-box w-100"
+             style="direction: @(isRtl ? "rtl" : "ltr"); text-align: @(isRtl ? "right" : "left");"
              @onclick:stopPropagation
              @onmousedown:stopPropagation>
 
-            @* هدر مودال متناسب با نوع پروفایل (مدیر یا پرسنل) *@
-            <div class="bg-dark text-white d-flex justify-content-between align-items-center p-3 sticky-top">
-                <h6 class="m-0 fw-bold" style="font-size: 13.5px;">
-                    @(TargetType == "Admin"
-                        ? $"🛡️ {CalendarManager.Translate("PCal_Profile_AdminModalTitle")}"
-                        : $"👤 {CalendarManager.Translate("PCal_Profile_EmpModalTitle")}")
-                </h6>
-                <button type="button" class="btn-close btn-close-white" @onclick="CloseModalAsync"></button>
+            @* دکمه شناور بستن در گوشه بالای پروفایل بدون نوار عنوان *@
+            <div class="d-flex justify-content-end px-3 pt-2.5 pb-0 sticky-top" style="z-index: 10;">
+                <button type="button" class="pm-glass-close-btn shadow-sm" @onclick="CloseModalAsync">✕</button>
             </div>
 
-            <div class="p-3">
-                @* نمایش اسپینر در زمان واکشی اطلاعات زنده از سرویس‌ها *@
+            <div class="px-3 pb-3 pt-1 px-md-4 pb-md-4">
                 @if (IsLoading)
                 {
                     <div class="text-center py-4">
                         <div class="spinner-border text-dark spinner-border-sm" role="status"></div>
                     </div>
                 }
-                @* نمایش پیام خطا در صورت حذف شدن کاربر یا نداشتن مجوز دسترسی بیننده *@
                 else if (!string.IsNullOrEmpty(ErrorMessage))
                 {
-                    <div class="alert alert-danger text-center fw-bold small my-2" style="font-size: 12px;">
+                    <div class="alert alert-danger text-center fw-bold small my-2" style="font-size: 12px; border-radius: 12px;">
                         @ErrorMessage
                     </div>
                 }
-                @* بخش اول: نمایش پروفایل جامع مدیر سیستم (AdminUser) *@
+                @* بخش اول: پروفایل شیشه‌ای مدیر سیستم *@
                 else if (TargetType == "Admin" && LoadedAdmin != null)
                 {
-                    @* هدر تصویری و مشخصات هویتی مدیر سیستم *@
-                    <div class="d-flex flex-column align-items-center text-center mb-3 pb-3 border-bottom">
-                        <div style="width: 86px; height: 86px; border-radius: 14px; overflow: hidden; border: 2px solid #dee2e6; background-color: #f8f9fa; display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 10px rgba(0,0,0,0.1);">
+                    <div class="d-flex flex-column align-items-center text-center mb-3 pb-3 border-bottom border-white">
+                        <div class="pm-glass-avatar-frame mb-2">
                             @if (!string.IsNullOrEmpty(LoadedAdmin.ImagePath))
                             {
-                                <img src="@LoadedAdmin.ImagePath" alt="@LoadedAdmin.Username" style="width: 100%; height: 100%; object-fit: cover;" />
+                                <img src="@LoadedAdmin.ImagePath" alt="@LoadedAdmin.Username" class="pm-glass-avatar-img" />
                             }
                             else
                             {
-                                <span style="font-size: 36px;">@(LoadedAdmin.IsSuperAdmin ? "👑" : "🛡️")</span>
+                                <span style="font-size: 46px;">@(LoadedAdmin.IsSuperAdmin ? "👑" : "🛡️")</span>
                             }
                         </div>
 
-                        <h5 class="fw-bold text-dark mt-2 mb-1" style="font-size: 16px;">@LoadedAdmin.Username</h5>
+                        <h5 class="fw-bold text-dark mt-1 mb-1" style="font-size: 17px;">@LoadedAdmin.Username</h5>
 
                         <div class="d-flex flex-wrap justify-content-center gap-1">
                             @if (LoadedAdmin.IsSuperAdmin)
                             {
-                                <span class="badge bg-warning text-dark fw-bold" style="font-size: 10.5px;">👑 @CalendarManager.Translate("RoleSuperAdmin")</span>
+                                <span class="badge bg-warning text-dark fw-bold rounded-pill px-2.5" style="font-size: 10.5px;">👑 @CalendarManager.Translate("RoleSuperAdmin")</span>
                             }
                             else
                             {
-                                <span class="badge bg-info text-dark fw-bold" style="font-size: 10.5px;">🛡️ @CalendarManager.Translate("RoleLimitedAdmin")</span>
+                                <span class="badge bg-info text-dark fw-bold rounded-pill px-2.5" style="font-size: 10.5px;">🛡️ @CalendarManager.Translate("RoleLimitedAdmin")</span>
                             }
 
                             @if (LoadedAdmin.IsFrozen)
                             {
-                                <span class="badge bg-danger" style="font-size: 10.5px;">❄️ @CalendarManager.Translate("StatusInactive")</span>
+                                <span class="badge bg-danger rounded-pill px-2.5" style="font-size: 10.5px;">❄️ @CalendarManager.Translate("StatusInactive")</span>
                             }
                             else
                             {
-                                <span class="badge bg-success" style="font-size: 10.5px;">✅ @CalendarManager.Translate("StatusActive")</span>
+                                <span class="badge bg-success rounded-pill px-2.5" style="font-size: 10.5px;">✅ @CalendarManager.Translate("StatusActive")</span>
                             }
                         </div>
                     </div>
 
-                    @* جدول اطلاعات ثبت‌نام و سازنده حساب مدیریتی *@
-                    <div class="table-responsive mb-3">
-                        <table class="table table-bordered table-sm m-0" style="font-size: 11.5px;">
-                            <tbody>
-                                <tr>
-                                    <th class="bg-light text-muted" style="width: 42%;">@CalendarManager.Translate("PCal_Profile_RegisteredAtLabel")</th>
-                                    <td class="fw-bold text-dark">
-                                        @if (LoadedAdmin.CreatedAt.Year > 1000)
-                                        {
-                                            <span>@CalendarManager.GetDynamicDayName(LoadedAdmin.CreatedAt) - @CalendarManager.GetDynamicFormattedDate(LoadedAdmin.CreatedAt) (@LoadedAdmin.CreatedAt.ToString("HH:mm"))</span>
-                                        }
-                                        else
-                                        {
-                                            <span>-</span>
-                                        }
-                                    </td>
-                                </tr>
-                                <tr>
-                                    <th class="bg-light text-muted">@CalendarManager.Translate("PCal_Profile_RegisteredByLabel")</th>
-                                    <td class="fw-bold text-primary">👑 @RegisteredByAdminName</td>
-                                </tr>
-                            </tbody>
-                        </table>
+                    <div class="d-flex flex-column gap-2 mb-3">
+                        <div class="pm-glass-info-row">
+                            <span class="text-muted fw-bold small">@CalendarManager.Translate("PCal_Profile_RegisteredAtLabel")</span>
+                            <span class="fw-bold text-dark small">
+                                @(LoadedAdmin.CreatedAt.Year > 1000
+                                    ? $"{CalendarManager.GetDynamicDayName(LoadedAdmin.CreatedAt)} - {CalendarManager.GetDynamicFormattedDate(LoadedAdmin.CreatedAt)} ({LoadedAdmin.CreatedAt.ToString("HH:mm")})"
+                                    : "-")
+                            </span>
+                        </div>
+                        <div class="pm-glass-info-row">
+                            <span class="text-muted fw-bold small">@CalendarManager.Translate("PCal_Profile_RegisteredByLabel")</span>
+                            <span class="fw-bold text-primary small">👑 @RegisteredByAdminName</span>
+                        </div>
                     </div>
 
-                    @* نمایش لیست کامل سطوح دسترسی و مجوزهای مدیر *@
-                    <div class="p-3 border rounded bg-light">
-                        <div class="fw-bold text-dark small mb-2 pb-1 border-bottom">
+                    <div class="pm-glass-section p-3">
+                        <div class="fw-bold text-dark small mb-2 pb-1 border-bottom border-white">
                             🔐 @CalendarManager.Translate("PCal_AdminModal_PermissionsSectionTitle")
                         </div>
 
-                        <div class="d-flex flex-column gap-2">
-                            <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanAddEmployee ? "bg-success text-white" : "bg-secondary text-white opacity-50")" style="font-size: 11px;">
+                        <div class="d-flex flex-column gap-1.5">
+                            <div class="d-flex align-items-center justify-content-between px-2.5 py-1.5 rounded-3 @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanAddEmployee ? "bg-success text-white" : "bg-secondary text-white opacity-50")" style="font-size: 11px;">
                                 <span>@CalendarManager.Translate("PCal_AdminModal_CanAddLabel")</span>
                                 <span class="fw-bold">@(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanAddEmployee ? "✓" : "✕")</span>
                             </div>
 
-                            <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanEditEmployee ? "bg-success text-white" : "bg-secondary text-white opacity-50")" style="font-size: 11px;">
+                            <div class="d-flex align-items-center justify-content-between px-2.5 py-1.5 rounded-3 @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanEditEmployee ? "bg-success text-white" : "bg-secondary text-white opacity-50")" style="font-size: 11px;">
                                 <span>@CalendarManager.Translate("PCal_AdminModal_CanEditLabel")</span>
                                 <span class="fw-bold">@(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanEditEmployee ? "✓" : "✕")</span>
                             </div>
 
-                            <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanDeleteEmployee ? "bg-success text-white" : "bg-secondary text-white opacity-50")" style="font-size: 11px;">
+                            <div class="d-flex align-items-center justify-content-between px-2.5 py-1.5 rounded-3 @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanDeleteEmployee ? "bg-success text-white" : "bg-secondary text-white opacity-50")" style="font-size: 11px;">
                                 <span>@CalendarManager.Translate("PCal_AdminModal_CanDeleteLabel")</span>
                                 <span class="fw-bold">@(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanDeleteEmployee ? "✓" : "✕")</span>
                             </div>
 
-                            <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanViewLocationMap ? "bg-primary text-white" : "bg-secondary text-white opacity-50")" style="font-size: 11px;">
+                            <div class="d-flex align-items-center justify-content-between px-2.5 py-1.5 rounded-3 @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanViewLocationMap ? "bg-primary text-white" : "bg-secondary text-white opacity-50")" style="font-size: 11px;">
                                 <span>@CalendarManager.Translate("PCal_ManageAdmins_PermViewMap")</span>
                                 <span class="fw-bold">@(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanViewLocationMap ? "✓" : "✕")</span>
                             </div>
 
-                            <div class="d-flex align-items-center justify-content-between px-2 py-1 rounded @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanManageLocations ? "bg-primary text-white" : "bg-secondary text-white opacity-50")" style="font-size: 11px;">
+                            <div class="d-flex align-items-center justify-content-between px-2.5 py-1.5 rounded-3 @(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanManageLocations ? "bg-primary text-white" : "bg-secondary text-white opacity-50")" style="font-size: 11px;">
                                 <span>@CalendarManager.Translate("PCal_ManageAdmins_PermManageLocs")</span>
                                 <span class="fw-bold">@(LoadedAdmin.IsSuperAdmin || LoadedAdmin.CanManageLocations ? "✓" : "✕")</span>
                             </div>
                         </div>
                     </div>
                 }
-                @* بخش دوم: نمایش پروفایل جامع کارمند (Employee) *@
+                @* بخش دوم: پروفایل شیشه‌ای کارمند همراه با تغییر عکس و ویرایش سریع مشخصات هویتی *@
                 else if (TargetType == "Employee" && LoadedEmployee != null)
                 {
-                    @* هدر تصویری و مشخصات هویتی کارمند *@
-                    <div class="d-flex flex-column align-items-center text-center mb-3 pb-3 border-bottom">
-                        <div style="width: 86px; height: 86px; border-radius: 14px; overflow: hidden; border: 2px solid #dee2e6; background-color: #f8f9fa; display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 10px rgba(0,0,0,0.1);">
-                            @if (!string.IsNullOrEmpty(LoadedEmployee.ImagePath))
+                    <div class="d-flex flex-column align-items-center text-center mb-3 pb-3 border-bottom border-white">
+                        <div class="position-relative mb-2.5">
+                            <div class="pm-glass-avatar-frame @(LoadedEmployee.IsHiddenFromKiosk ? "ring-danger" : "ring-success")">
+                                @if (IsUploadingAvatar)
+                                {
+                                    <div class="spinner-border text-primary spinner-border-sm" role="status"></div>
+                                }
+                                else if (!string.IsNullOrEmpty(LoadedEmployee.ImagePath))
+                                {
+                                    <img src="@LoadedEmployee.ImagePath" alt="@LoadedEmployee.FullName" class="pm-glass-avatar-img" />
+                                }
+                                else
+                                {
+                                    <span style="font-size: 52px;">👤</span>
+                                }
+                            </div>
+
+                            @* دکمه شیشه‌ای تغییر عکس بیرون از کادر تصویر *@
+                            @if (canEditEmp)
                             {
-                                <img src="@LoadedEmployee.ImagePath" alt="@LoadedEmployee.FullName" style="width: 100%; height: 100%; object-fit: cover;" />
-                            }
-                            else
-                            {
-                                <span style="font-size: 36px;">👤</span>
+                                <label class="pm-glass-cam-btn @(IsUploadingAvatar ? "disabled opacity-50" : "")"
+                                       style="cursor: @(IsUploadingAvatar ? "wait" : "pointer");"
+                                       title="@CalendarManager.Translate("EmpLabelUpload")">
+                                    📷
+                                    <InputFile OnChange="HandleProfileAvatarUploadAsync" disabled="@IsUploadingAvatar" accept=".jpg,.jpeg,.png" style="display: none;" />
+                                </label>
                             }
                         </div>
 
-                        <h5 class="fw-bold text-dark mt-2 mb-1" style="font-size: 16px;">@LoadedEmployee.FullName</h5>
+                        @if (IsEditingBasicInfo)
+                        {
+                            <div class="w-100 mt-2 p-2.5 rounded-4 pm-glass-section d-flex flex-column gap-2" style="max-width: 320px;">
+                                <div class="text-center">
+                                    <label class="form-label text-muted fw-bold mb-1 d-block text-center" style="font-size: 10.5px;">
+                                        @CalendarManager.Translate("ThName")
+                                    </label>
+                                    <input type="text" class="form-control form-control-sm text-center fw-bold pm-glass-input" maxlength="40" @bind="EditFullName" />
+                                </div>
+
+                                <div class="text-center">
+                                    <label class="form-label text-muted fw-bold mb-1 d-block text-center" style="font-size: 10.5px;">
+                                        @CalendarManager.Translate("ThCode")
+                                    </label>
+                                    <input type="text" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '');" class="form-control form-control-sm text-center font-monospace fw-bold pm-glass-input" maxlength="20" @bind="EditPersonnelCode" />
+                                </div>
+
+                                <div class="text-center">
+                                    <label class="form-label text-muted fw-bold mb-1 d-block text-center" style="font-size: 10.5px;">
+                                        @CalendarManager.Translate("ThPhone")
+                                    </label>
+                                    <input type="text" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '');" class="form-control form-control-sm text-center font-monospace fw-bold pm-glass-input" maxlength="15" @bind="EditPhone" placeholder="09120000000" />
+                                </div>
+
+                                @if (!string.IsNullOrEmpty(BasicInfoEditError))
+                                {
+                                    <div class="text-danger fw-bold small text-center" style="font-size: 10.5px;">@BasicInfoEditError</div>
+                                }
+
+                                <div class="d-flex justify-content-center gap-2 pt-1">
+                                    <button type="button" class="btn btn-xs btn-success fw-bold px-3 py-1 rounded-3" @onclick="SaveBasicInfoAsync">✓</button>
+                                    <button type="button" class="btn btn-xs btn-secondary fw-bold px-3 py-1 rounded-3" @onclick="() => IsEditingBasicInfo = false">✕</button>
+                                </div>
+                            </div>
+                        }
+
+                        else
+                        {
+                            <div class="d-flex align-items-center justify-content-center gap-2 mt-1 mb-1">
+                                <h5 class="fw-bold text-dark m-0" style="font-size: 17px;">@LoadedEmployee.FullName</h5>
+                                @if (canEditEmp)
+                                {
+                                    <button type="button" class="btn btn-xs btn-outline-warning text-dark px-1.5 py-0" style="font-size: 10px;" @onclick="StartEditBasicInfo">✎</button>
+                                }
+                            </div>
+                        }
 
                         @if (LoadedEmployee.IsHiddenFromKiosk)
                         {
-                            <span class="badge bg-danger" style="font-size: 10.5px;">@CalendarManager.Translate("PCal_Emp_BadgeHiddenKiosk")</span>
+                            <span class="badge bg-danger rounded-pill px-3 py-1 mt-1" style="font-size: 10.5px;">@CalendarManager.Translate("PCal_Emp_BadgeHiddenKiosk")</span>
                         }
                         else
                         {
-                            <span class="badge bg-success" style="font-size: 10.5px;">@CalendarManager.Translate("StatusActive")</span>
+                            <span class="badge bg-success rounded-pill px-3 py-1 mt-1" style="font-size: 10.5px;">@CalendarManager.Translate("StatusActive")</span>
                         }
                     </div>
 
-                    @* جدول کامل اطلاعات ثبت‌شده کارمند در جدول Employees *@
-                    <div class="table-responsive">
-                        <table class="table table-bordered table-sm m-0" style="font-size: 11.5px;">
-                            <tbody>
-                                @* ردیف کد ملی / شماره شناسایی پرسنل *@
-                                <tr>
-                                    <th class="bg-light text-muted" style="width: 42%;">@CalendarManager.Translate("ThCode")</th>
-                                    <td class="fw-bold font-monospace text-dark">@LoadedEmployee.PersonnelCode</td>
-                                </tr>
+                    @* کارت‌های اطلاعاتی شیشه‌ای پرونده کارمند *@
+                    <div class="d-flex flex-column gap-2 mb-3">
+                        <div class="pm-glass-info-row">
+                            <span class="text-muted fw-bold small">@CalendarManager.Translate("ThCode")</span>
+                            <span class="fw-bold font-monospace text-dark small">@LoadedEmployee.PersonnelCode</span>
+                        </div>
 
-                                @* ردیف شماره تماس کارمند *@
-                                <tr>
-                                    <th class="bg-light text-muted">@CalendarManager.Translate("ThPhone")</th>
-                                    <td class="fw-bold font-monospace text-dark">@(string.IsNullOrWhiteSpace(LoadedEmployee.Phone) ? "-" : LoadedEmployee.Phone)</td>
-                                </tr>
+                        <div class="pm-glass-info-row">
+                            <span class="text-muted fw-bold small">@CalendarManager.Translate("ThPhone")</span>
+                            <span class="fw-bold font-monospace text-dark small">@(string.IsNullOrWhiteSpace(LoadedEmployee.Phone) ? "-" : LoadedEmployee.Phone)</span>
+                        </div>
 
-                                @* ردیف مسیر درختی دسته‌بندی سه‌سطحی شغلی کارمند *@
-                                <tr>
-                                    <th class="bg-light text-muted">@CalendarManager.Translate("PCal_Loc_CategoriesSectionTitle")</th>
-                                    <td class="fw-bold text-primary">@PersonnelSvc.FormatEmployeeCategoryPath(LoadedEmployee)</td>
-                                </tr>
 
-                                @* ردیف روز هفته، تاریخ و ساعت ثبت پرونده در سیستم *@
-                                <tr>
-                                    <th class="bg-light text-muted">@CalendarManager.Translate("PCal_Profile_RegisteredAtLabel")</th>
-                                    <td class="fw-bold text-dark">
-                                        @if (LoadedEmployee.CreatedAt.Year > 1900)
+                        @* ردیف محل فعالیت / شغل همراه با دکمه تغییر مستقیم دسته‌بندی همین پرسنل *@
+                        <div class="pm-glass-info-row">
+                            <span class="text-muted fw-bold small">@CalendarManager.Translate("PCal_Profile_ActivityPlaceLabel")</span>
+                            <div class="fw-bold text-primary small">
+                                @if (IsEditingCategory)
+                                {
+                                    <div class="d-flex flex-column gap-1" style="min-width: 195px;">
+                                        <select class="form-select form-select-sm fw-bold" style="font-size: 10.5px;"
+                                                value="@EditMainCatId"
+                                                @onchange='(e) => { EditMainCatId = int.TryParse(e.Value?.ToString(), out int id) ? id : 0; EditSub1CatId = 0; EditSub2CatId = 0; }'>
+                                            <option value="0">-- @CalendarManager.Translate("PCal_Loc_MainCatLabel") --</option>
+                                            @foreach (var m in PersonnelSvc.GetMainCategories(AllCategories))
+                                            {
+                                                <option value="@m.Id">@m.Title</option>
+                                            }
+                                        </select>
+
+                                        <select class="form-select form-select-sm fw-bold" style="font-size: 10.5px;"
+                                                value="@EditSub1CatId"
+                                                disabled="@(EditMainCatId == 0)"
+                                                @onchange='(e) => { EditSub1CatId = int.TryParse(e.Value?.ToString(), out int id) ? id : 0; EditSub2CatId = 0; }'>
+                                            <option value="0">-- @CalendarManager.Translate("PCal_Loc_Sub1CatLabel") --</option>
+                                            @foreach (var s1 in PersonnelSvc.GetSub1Categories(AllCategories, EditMainCatId))
+                                            {
+                                                <option value="@s1.Id">@s1.Title</option>
+                                            }
+                                        </select>
+
+                                        <select class="form-select form-select-sm fw-bold" style="font-size: 10.5px;"
+                                                @bind="EditSub2CatId"
+                                                disabled="@(EditSub1CatId == 0)">
+                                            <option value="0">-- @CalendarManager.Translate("PCal_Loc_Sub2CatLabel") --</option>
+                                            @foreach (var s2 in PersonnelSvc.GetSub2Categories(AllCategories, EditSub1CatId))
+                                            {
+                                                <option value="@s2.Id">@s2.Title</option>
+                                            }
+                                        </select>
+
+                                        <div class="d-flex gap-1 mt-1 justify-content-end">
+                                            <button type="button" class="btn btn-xs btn-success fw-bold px-2 py-0" @onclick="SaveProfileCategoryAsync">✓</button>
+                                            <button type="button" class="btn btn-xs btn-secondary fw-bold px-2 py-0" @onclick="() => IsEditingCategory = false">✕</button>
+                                        </div>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span>@PersonnelSvc.FormatEmployeeCategoryPath(LoadedEmployee)</span>
+                                        @if (canEditEmp)
                                         {
-                                            <span>@CalendarManager.GetDynamicDayName(LoadedEmployee.CreatedAt) - @CalendarManager.GetDynamicFormattedDate(LoadedEmployee.CreatedAt) (@LoadedEmployee.CreatedAt.ToString("HH:mm"))</span>
+                                            <button type="button" class="btn btn-xs btn-outline-warning text-dark px-1.5 py-0" style="font-size: 10px;" @onclick="StartEditProfileCategoryAsync">✎</button>
                                         }
-                                        else
+                                    </div>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="pm-glass-info-row">
+                            <span class="text-muted fw-bold small">@CalendarManager.Translate("PCal_Profile_RegisteredAtLabel")</span>
+                            <span class="fw-bold text-dark small">
+                                @(LoadedEmployee.CreatedAt.Year > 1900
+                                    ? $"{CalendarManager.GetDynamicDayName(LoadedEmployee.CreatedAt)} - {CalendarManager.GetDynamicFormattedDate(LoadedEmployee.CreatedAt)} ({LoadedEmployee.CreatedAt.ToString("HH:mm")})"
+                                    : "-")
+                            </span>
+                        </div>
+
+                        <div class="pm-glass-info-row">
+                            <span class="text-muted fw-bold small">@CalendarManager.Translate("PCal_Emp_HireDateLabel")</span>
+                            <div class="fw-bold text-dark small">
+                                @if (IsEditingHireDate)
+                                {
+                                    int maxDays = CalendarManager.GetDaysInMonthDynamic(EditHireYear, EditHireMonth);
+                                    <div class="d-flex flex-column gap-1">
+                                        <div class="input-group input-group-sm gap-1" style="direction: ltr;">
+                                            <select class="form-select text-center fw-bold px-1"
+                                                    value="@EditHireYear"
+                                                    @onchange='(e) => { EditHireYear = e.Value?.ToString() ?? EditHireYear; int mMax = CalendarManager.GetDaysInMonthDynamic(EditHireYear, EditHireMonth); if (int.TryParse(EditHireDay, out int dVal) && dVal > mMax) EditHireDay = mMax.ToString("D2"); }'>
+                                                @foreach (var y in CalendarManager.GetFormYears())
+                                                {
+                                                    <option value="@y">@y</option>
+                                                }
+                                            </select>
+                                            <select class="form-select text-center fw-bold px-1"
+                                                    value="@EditHireMonth"
+                                                    @onchange='(e) => { EditHireMonth = e.Value?.ToString() ?? EditHireMonth; int mMax = CalendarManager.GetDaysInMonthDynamic(EditHireYear, EditHireMonth); if (int.TryParse(EditHireDay, out int dVal) && dVal > mMax) EditHireDay = mMax.ToString("D2"); }'>
+                                                @foreach (var m in CalendarManager.GetFormMonths())
+                                                {
+                                                    <option value="@m.Key">@m.Value</option>
+                                                }
+                                            </select>
+                                            <select class="form-select text-center fw-bold px-1" @bind="EditHireDay">
+                                                @for (int i = 1; i <= maxDays; i++)
+                                                {
+                                                    var d = i.ToString("D2");
+                                                    <option value="@d">@d</option>
+                                                }
+                                            </select>
+                                        </div>
+
+                                        @if (!string.IsNullOrEmpty(HireDateEditError))
                                         {
-                                            <span>-</span>
+                                            <div class="text-danger small fw-bold" style="font-size: 10px;">@HireDateEditError</div>
                                         }
-                                    </td>
-                                </tr>
 
-                                @* ردیف روز هفته و تاریخ شروع همکاری پرسنل همراه با امکان ویرایش سریع *@
-                                <tr>
-                                    <th class="bg-light text-muted">@CalendarManager.Translate("PCal_Emp_HireDateLabel")</th>
-                                    <td class="fw-bold text-dark">
-                                        @if (IsEditingHireDate)
+                                        <div class="d-flex gap-1 mt-1 justify-content-end">
+                                            <button type="button" class="btn btn-xs btn-success fw-bold px-2 py-0" @onclick="SaveProfileHireDateAsync">✓</button>
+                                            <button type="button" class="btn btn-xs btn-secondary fw-bold px-2 py-0" @onclick="() => IsEditingHireDate = false">✕</button>
+                                        </div>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span>
+                                            @(LoadedEmployee.HireDate.Year > 1000
+                                                ? $"{CalendarManager.GetDynamicDayName(LoadedEmployee.HireDate)} - {CalendarManager.GetDynamicFormattedDate(LoadedEmployee.HireDate)}"
+                                                : "-")
+                                        </span>
+
+                                        @if (canEditEmp)
                                         {
-                                            int maxDays = CalendarManager.GetDaysInMonthDynamic(EditHireYear, EditHireMonth);
-                                            <div class="d-flex flex-column gap-1">
-                                                <div class="input-group input-group-sm gap-1" style="direction: ltr;">
-                                                    <select class="form-select text-center fw-bold px-1"
-                                                            value="@EditHireYear"
-                                                            @onchange='(e) => { EditHireYear = e.Value?.ToString() ?? EditHireYear; int mMax = CalendarManager.GetDaysInMonthDynamic(EditHireYear, EditHireMonth); if (int.TryParse(EditHireDay, out int dVal) && dVal > mMax) EditHireDay = mMax.ToString("D2"); }'>
-                                                        @foreach (var y in CalendarManager.GetFormYears())
-                                                        {
-                                                            <option value="@y">@y</option>
-                                                        }
-                                                    </select>
-                                                    <select class="form-select text-center fw-bold px-1"
-                                                            value="@EditHireMonth"
-                                                            @onchange='(e) => { EditHireMonth = e.Value?.ToString() ?? EditHireMonth; int mMax = CalendarManager.GetDaysInMonthDynamic(EditHireYear, EditHireMonth); if (int.TryParse(EditHireDay, out int dVal) && dVal > mMax) EditHireDay = mMax.ToString("D2"); }'>
-                                                        @foreach (var m in CalendarManager.GetFormMonths())
-                                                        {
-                                                            <option value="@m.Key">@m.Value</option>
-                                                        }
-                                                    </select>
-                                                    <select class="form-select text-center fw-bold px-1" @bind="EditHireDay">
-                                                        @for (int i = 1; i <= maxDays; i++)
-                                                        {
-                                                            var d = i.ToString("D2");
-                                                            <option value="@d">@d</option>
-                                                        }
-                                                    </select>
-                                                </div>
-
-                                                @if (!string.IsNullOrEmpty(HireDateEditError))
-                                                {
-                                                    <div class="text-danger small fw-bold" style="font-size: 10px;">@HireDateEditError</div>
-                                                }
-
-                                                <div class="d-flex gap-1 mt-1">
-                                                    <button type="button" class="btn btn-xs btn-success fw-bold px-2 py-0" @onclick="SaveProfileHireDateAsync">✓</button>
-                                                    <button type="button" class="btn btn-xs btn-secondary fw-bold px-2 py-0" @onclick="() => IsEditingHireDate = false">✕</button>
-                                                </div>
-                                            </div>
+                                            <button type="button" class="btn btn-xs btn-outline-warning text-dark px-1.5 py-0" style="font-size: 10px;" @onclick="StartEditProfileHireDate">✎</button>
                                         }
-                                        else
-                                        {
-                                            <div class="d-flex justify-content-between align-items-center">
-                                                @if (LoadedEmployee.HireDate.Year > 1000)
-                                                {
-                                                    <span>@CalendarManager.GetDynamicDayName(LoadedEmployee.HireDate) - @CalendarManager.GetDynamicFormattedDate(LoadedEmployee.HireDate)</span>
-                                                }
-                                                else
-                                                {
-                                                    <span>-</span>
-                                                }
+                                    </div>
+                                }
+                            </div>
+                        </div>
 
-                                                @if (AdminState.isCurrentUserSuperAdmin || (AdminState.CurrentOnlineAdmin?.CanEditEmployee ?? false))
-                                                {
-                                                    <button type="button" class="btn btn-xs btn-outline-warning text-dark px-1 py-0" style="font-size: 10px;" @onclick="StartEditProfileHireDate">✎</button>
-                                                }
-                                            </div>
-                                        }
-                                    </td>
-                                </tr>
-
-                                @* ردیف نام کاربری ادمینی که پرونده کارمند را ثبت کرده است *@
-                                <tr>
-                                    <th class="bg-light text-muted">@CalendarManager.Translate("PCal_Profile_RegisteredByLabel")</th>
-                                    <td class="fw-bold text-primary">👤 @RegisteredByAdminName</td>
-                                </tr>
-                            </tbody>
-                        </table>
+                        <div class="pm-glass-info-row">
+                            <span class="text-muted fw-bold small">@CalendarManager.Translate("PCal_Profile_RegisteredByLabel")</span>
+                            <span class="fw-bold text-primary small">👤 @RegisteredByAdminName</span>
+                        </div>
                     </div>
 
-                }
+                    @* دکمه‌های ظریف و فشرده دسترسی مستقیم به صفحات کارمند *@
+                    <div class="d-flex flex-wrap justify-content-center gap-1.5 pt-1">
+                        <button type="button"
+                                class="btn btn-success btn-xs fw-bold px-2.5 py-1 pm-glass-nav-btn"
+                                style="font-size: 10.5px;"
+                                @onclick="NavigateToEmployeeMonthlyReportAsync">
+                            📊 @CalendarManager.Translate("PCal_Monthly_NavBtn")
+                        </button>
 
-                @* دکمه بستن پنجره پروفایل *@
-                <div class="mt-3 text-end">
-                    <button type="button" class="btn btn-secondary btn-sm fw-bold px-4" @onclick="CloseModalAsync">
-                        @CalendarManager.Translate("PCal_MainHome_CloseBtn")
-                    </button>
-                </div>
+                        @if (canEditEmp)
+                        {
+                            <button type="button"
+                                    class="btn btn-warning text-dark btn-xs fw-bold px-2.5 py-1 pm-glass-nav-btn"
+                                    style="font-size: 10.5px;"
+                                    @onclick="NavigateToEmployeeFinalArchiveAsync">
+                                📌 @CalendarManager.Translate("PCal_Profile_OpenFinalArchiveBtn")
+                            </button>
+                        }
+
+                        @if (OnOpenReportCard.HasDelegate)
+                        {
+                            <button type="button"
+                                    class="btn btn-dark text-warning btn-xs fw-bold px-2.5 py-1 pm-glass-nav-btn"
+                                    style="font-size: 10.5px;"
+                                    @onclick="TriggerOpenReportCardAsync">
+                                📋 @CalendarManager.Translate("BtnReportView")
+                            </button>
+                        }
+                    </div>
+                }
             </div>
         </div>
     </div>

@@ -1008,7 +1008,10 @@
               TargetType="Employee"
               TargetId="@profileTargetEmpId"
               CurrentLanguage="@CurrentLanguage"
-              CalendarManager="@CalendarManager" />
+              CalendarManager="@CalendarManager"
+              OnOpenReportCard="OpenReportModal"
+              OnProfileUpdated="RefreshDataAsync" />
+
 @* ماژول حذف کردن *@
 <DeleteModal Show="@showDeleteModal"
              Title="@deleteModalTitle"
