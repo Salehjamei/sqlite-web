@@ -367,28 +367,73 @@ namespace sqlite_web.Services
             return att;
         }
 
-        // ثبت دستی یا ویرایش رکورد تردد در کارنامه همراه با راستی‌آزمایی مجوز ویرایش و ثبت تاریخچه (Audit Log)
-        public async Task<bool> SaveOrUpdateManualAttendanceAsync(
+        // ثبت دستی یا ویرایش رکورد تردد همراه با کنترل تکراری/هم‌پوشان نبودن بازه زمانی، بررسی مجوز و ثبت در اعلانات
+        public async Task<(bool Success, string ErrorMessage)> SaveOrUpdateManualAttendanceWithValidationAsync(
             int? editingAttendanceId,
             int employeeId,
             DateTime inTime,
             DateTime outTime,
             int? adminId,
-            string auditReason)
+            string auditReason,
+            sqlite_web.Components.Models.Calendar.PCalendar calManager)
         {
-            // اجرای ایمن عملیات با بررسی مجوز EditEmployee و دریافت موجودیت واقعی ادمین آنلاین
+            if (outTime <= inTime)
+            {
+                return (false, calManager.Translate("PCal_Archive_EndBeforeStartErr"));
+            }
+
+            string validationError = string.Empty;
+
             var (authorized, success) = await ExecuteAuthorizedAsync(
                 adminId,
                 AdminPermissionType.EditEmployee,
                 async (db, actorAdmin) =>
                 {
+                    // واکشی ترددهای ثبت‌شده در همان روز برای جلوگیری از ثبت بازه تکراری یا هم‌پوشان
+                    var sameDayLogs = await db.Attendances
+                        .Where(a => a.EmployeeId == employeeId
+                                 && a.ClockInTime.HasValue
+                                 && a.ClockInTime.Value.Date == inTime.Date
+                                 && (!editingAttendanceId.HasValue || a.Id != editingAttendanceId.Value))
+                        .ToListAsync();
+
+                    foreach (var ex in sameDayLogs)
+                    {
+                        DateTime exIn = ex.ClockInTime!.Value;
+                        DateTime exOut = ex.ClockOutTime ?? DateTime.Now;
+
+                        if (exIn.Hour == inTime.Hour && exIn.Minute == inTime.Minute &&
+                            exOut.Hour == outTime.Hour && exOut.Minute == outTime.Minute)
+                        {
+                            validationError = string.Format(
+                                calManager.Translate("PCal_Archive_DuplicateTimeErr"),
+                                exIn.ToString("HH:mm"),
+                                exOut.ToString("HH:mm"));
+                            return false;
+                        }
+
+                        if (inTime < exOut && outTime > exIn)
+                        {
+                            validationError = string.Format(
+                                calManager.Translate("PCal_Archive_OverlapTimeErr"),
+                                inTime.ToString("HH:mm"),
+                                outTime.ToString("HH:mm"),
+                                exIn.ToString("HH:mm"),
+                                exOut.ToString("HH:mm"));
+                            return false;
+                        }
+                    }
+
+                    var emp = await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == employeeId);
+                    string coloredEmp = $"<span style='color: #0d6efd; font-weight: 900;'>«{emp?.FullName ?? "-"}»</span>";
+                    string coloredAdmin = $"<span style='color: #dc3545; font-weight: 900;'>«{actorAdmin.Username}»</span>";
+
                     // حالت اول: ویرایش ساعت ورود و خروج یک تردد موجود همراه با ثبت سابقه تغییر در Audit Log
                     if (editingAttendanceId.HasValue)
                     {
                         var att = await db.Attendances.FirstOrDefaultAsync(a => a.Id == editingAttendanceId.Value);
                         if (att == null) return false;
 
-                        // ثبت مشخصات کامل تغییر در جدول تاریخچه ویرایش‌ها با نام کاربری معتبر ادمین
                         db.AttendanceEditLogs.Add(new AttendanceEditLog
                         {
                             AttendanceId = att.Id,
@@ -402,12 +447,22 @@ namespace sqlite_web.Services
                             Reason = auditReason
                         });
 
-                        // اعمال زمان‌های جدید روی رکورد تردد
                         att.ClockInTime = inTime;
                         att.ClockOutTime = outTime;
                         att.LastModifiedByAdminId = actorAdmin.Id;
-
                         db.Attendances.Update(att);
+                        await db.SaveChangesAsync();
+
+                        await LogNotificationAsync(
+                            category: "Timesheet",
+                            subCategory: "ManualAttendanceEdit",
+                            messageKey: "PCal_AdminPanel_ManualEditSuccess",
+                            args: new object[] { $"{coloredEmp} ({inTime:yyyy-MM-dd} | {inTime:HH:mm}-{outTime:HH:mm}) - {coloredAdmin}" },
+                            notificationType: "Warning",
+                            actorAdmin: actorAdmin,
+                            targetEmployee: emp,
+                            eventDateTime: inTime
+                        );
                     }
                     // حالت دوم: ثبت دستی یک تردد جدید توسط ادمین
                     else
@@ -422,14 +477,77 @@ namespace sqlite_web.Services
                             CreatedByAdminId = actorAdmin.Id,
                             LastModifiedByAdminId = actorAdmin.Id
                         });
+                        await db.SaveChangesAsync();
+
+                        await LogNotificationAsync(
+                            category: "Timesheet",
+                            subCategory: "ManualAttendanceAdd",
+                            messageKey: "PCal_AdminPanel_ManualAddSuccess",
+                            args: new object[] { $"{coloredEmp} ({inTime:yyyy-MM-dd} | {inTime:HH:mm}-{outTime:HH:mm}) - {coloredAdmin}" },
+                            notificationType: "Success",
+                            actorAdmin: actorAdmin,
+                            targetEmployee: emp,
+                            eventDateTime: inTime
+                        );
                     }
 
-                    await db.SaveChangesAsync();
                     return true;
-                });
+                },
+                sourceLocation: "PersonnelService.SaveOrUpdateManualAttendanceWithValidationAsync");
 
-            return authorized && success;
+            if (!authorized)
+                return (false, calManager.Translate("PCal_AdminPanel_NoPermissionTitle"));
+
+            return (success, validationError);
         }
+
+        // متد سازگار قبلی جهت حفظ سازگاری با سایر بخش‌های برنامه
+        public async Task<bool> SaveOrUpdateManualAttendanceAsync(
+            int? editingAttendanceId,
+            int employeeId,
+            DateTime inTime,
+            DateTime outTime,
+            int? adminId,
+            string auditReason)
+        {
+            var cal = new sqlite_web.Components.Models.Calendar.PCalendar { CurrentLanguage = "fa" };
+            var res = await SaveOrUpdateManualAttendanceWithValidationAsync(
+                editingAttendanceId, employeeId, inTime, outTime, adminId, auditReason, cal);
+            return res.Success;
+        }
+
+        // ثبت رویدادهای عملیاتی ماهنامه (چاپ، خروجی اکسل و ثبت سریع) در تاریخچه اعلانات سرور
+        public async Task LogTimesheetActivityAsync(
+            int employeeId,
+            int? adminId,
+            string subCategory,
+            string messageKey,
+            string detailText,
+            string notificationType = "Info")
+        {
+            await ExecuteAuthorizedAsync(
+                adminId,
+                AdminPermissionType.EditEmployee,
+                async (db, actorAdmin) =>
+                {
+                    var emp = await db.Employees.AsNoTracking().FirstOrDefaultAsync(e => e.Id == employeeId);
+                    string coloredEmp = $"<span style='color: #0d6efd; font-weight: 900;'>«{emp?.FullName ?? "-"}»</span>";
+                    string coloredAdmin = $"<span style='color: #dc3545; font-weight: 900;'>«{actorAdmin.Username}»</span>";
+
+                    await LogNotificationAsync(
+                        category: "Timesheet",
+                        subCategory: subCategory,
+                        messageKey: messageKey,
+                        args: new object[] { detailText, coloredEmp, coloredAdmin },
+                        notificationType: notificationType,
+                        actorAdmin: actorAdmin,
+                        targetEmployee: emp
+                    );
+                    return true;
+                },
+                sourceLocation: "PersonnelService.LogTimesheetActivityAsync");
+        }
+
 
         // حذف تکی یک رکورد تردد از کارنامه پرسنل همراه با راستی‌آزمایی مجوز DeleteEmployee در کلاس پایه
         public async Task<Attendance?> DeleteAttendanceRecordAsync(int attendanceId, int? actorAdminId = null)

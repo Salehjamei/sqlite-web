@@ -49,6 +49,7 @@ namespace sqlite_web.Services
             public string LatePenaltyFormatted { get; set; } = "-";
             public string TotalFormatted { get; set; } = "00:00";
             public string? AdminNote { get; set; }
+            public string? RecordedByAdminInfo { get; set; }
             public List<ArchivedAttendanceLogSnapshot> Logs { get; set; } = new();
         }
 
@@ -97,46 +98,90 @@ namespace sqlite_web.Services
                 AdminPermissionType.EditEmployee,
                 async (db, actorAdmin) =>
                 {
-                    // تبدیل روزهای ماهنامه زنده به مدل اسنپ‌شات همراه با وضعیت در انتظار بررسی اضافه‌کاری
-                    var snapshotDays = currentSheet.Days.Select(d => new ArchivedDaySnapshot
-                    {
-                        RawDate = d.Date,
-                        FormattedDate = d.FormattedDate,
-                        DayName = d.DayName,
-                        IsHoliday = d.IsHoliday,
-                        StatusName = d.Status.ToString(),
-                        DayStatusType = d.DayStatusType,
-                        RegularMinutes = d.RegularMinutes,
-                        RawOvertimeMinutes = d.OvertimeMinutes,
-                        OvertimeMinutes = 0,
-                        OvertimeApprovalStatus = d.OvertimeMinutes > 0 ? "Pending" : "None",
-                        DeductionMinutes = d.LatePenaltyDeductedMinutes + d.UnpaidAbsenceDeductedMinutes,
-                        RegularFormatted = d.RegularFormatted,
-                        RawOvertimeFormatted = d.OvertimeFormatted,
-                        OvertimeFormatted = "00:00",
-                        LatePenaltyFormatted = d.LatePenaltyFormatted,
-                        TotalFormatted = d.RegularFormatted,
-                        AdminNote = d.AdminNote,
-                        Logs = d.DayAttendances.Select(l => new ArchivedAttendanceLogSnapshot
-                        {
-                            ClockInText = l.ClockInTime?.ToString("HH:mm") ?? "-",
-                            ClockOutText = l.ClockOutTime.HasValue ? l.ClockOutTime.Value.ToString("HH:mm") : "...",
-                            EntrySource = l.EntrySource ?? "-"
-                        }).ToList()
-                    }).ToList();
-
-                    // محاسبه مجموع دقایق موظفی و کسورات (اضافه‌کاری تا پیش از تایید ادمین صفر است)
-                    int regMins = snapshotDays.Sum(d => d.RegularMinutes);
-                    int overMins = snapshotDays.Sum(d => d.OvertimeMinutes);
-                    int dedMins = snapshotDays.Sum(d => d.DeductionMinutes);
-                    string snapshotJson = JsonSerializer.Serialize(snapshotDays);
-
-                    // جستجوی سند قبلی برای جلوگیری از ایجاد رکورد تکراری در یک ماه
+                    // جستجوی سند قبلی برای جلوگیری از ایجاد رکورد تکراری و حفظ وضعیت تایید/رد اضافه‌کاری‌های قبلی
                     var archive = await db.MonthlyTimesheetArchives
                         .FirstOrDefaultAsync(a => a.EmployeeId == employeeId
                                                && a.TargetYear == targetYear
                                                && a.TargetMonth == targetMonth
                                                && a.CalendarType == calendarType);
+
+                    // بازیابی اسنپ‌شات روزهای قبلی در صورت وجود سند قبلی
+                    var previousDaysMap = new Dictionary<string, ArchivedDaySnapshot>();
+                    if (archive != null && !string.IsNullOrWhiteSpace(archive.FrozenDailySnapshotJson))
+                    {
+                        try
+                        {
+                            var prevList = JsonSerializer.Deserialize<List<ArchivedDaySnapshot>>(archive.FrozenDailySnapshotJson) ?? new();
+                            foreach (var item in prevList)
+                            {
+                                previousDaysMap[item.FormattedDate] = item;
+                            }
+                        }
+                        catch { }
+                    }
+
+                    // تبدیل روزهای ماهنامه زنده به مدل اسنپ‌شات همراه با حفظ وضعیت تایید/رد اضافه‌کاری و ثبت نام ادمین
+                    var snapshotDays = currentSheet.Days.Select(d =>
+                    {
+                        previousDaysMap.TryGetValue(d.FormattedDate, out var prevDay);
+
+                        string approvalStatus = d.OvertimeMinutes > 0 ? "Pending" : "None";
+                        int approvedOvertimeMins = 0;
+
+                        if (d.OvertimeMinutes > 0 && prevDay != null && prevDay.RawOvertimeMinutes == d.OvertimeMinutes)
+                        {
+                            if (prevDay.OvertimeApprovalStatus == "Approved")
+                            {
+                                approvalStatus = "Approved";
+                                approvedOvertimeMins = d.OvertimeMinutes;
+                            }
+                            else if (prevDay.OvertimeApprovalStatus == "Rejected")
+                            {
+                                approvalStatus = "Rejected";
+                                approvedOvertimeMins = 0;
+                            }
+                        }
+
+                        int totalApprovedDayMins = d.RegularMinutes + approvedOvertimeMins;
+
+                        return new ArchivedDaySnapshot
+                        {
+                            RawDate = d.Date,
+                            FormattedDate = d.FormattedDate,
+                            DayName = d.DayName,
+                            IsHoliday = d.IsHoliday,
+                            StatusName = d.Status.ToString(),
+                            DayStatusType = d.DayStatusType,
+                            RegularMinutes = d.RegularMinutes,
+                            RawOvertimeMinutes = d.OvertimeMinutes,
+                            OvertimeMinutes = approvedOvertimeMins,
+                            OvertimeApprovalStatus = approvalStatus,
+                            DeductionMinutes = d.LatePenaltyDeductedMinutes + d.UnpaidAbsenceDeductedMinutes,
+                            RegularFormatted = d.RegularFormatted,
+                            RawOvertimeFormatted = d.OvertimeFormatted,
+                            OvertimeFormatted = $"{approvedOvertimeMins / 60:00}:{approvedOvertimeMins % 60:00}",
+                            LatePenaltyFormatted = d.LatePenaltyFormatted,
+                            TotalFormatted = $"{totalApprovedDayMins / 60:00}:{totalApprovedDayMins % 60:00}",
+                            AdminNote = d.AdminNote,
+                            RecordedByAdminInfo = d.IsManuallyOverridden
+                                ? (!string.IsNullOrWhiteSpace(prevDay?.RecordedByAdminInfo)
+                                    ? prevDay.RecordedByAdminInfo
+                                    : $"{actorAdmin.Username} ({DateTime.Now:HH:mm})")
+                                : null,
+                            Logs = d.DayAttendances.Select(l => new ArchivedAttendanceLogSnapshot
+                            {
+                                ClockInText = l.ClockInTime?.ToString("HH:mm") ?? "-",
+                                ClockOutText = l.ClockOutTime.HasValue ? l.ClockOutTime.Value.ToString("HH:mm") : "...",
+                                EntrySource = l.EntrySource ?? "-"
+                            }).ToList()
+                        };
+                    }).ToList();
+
+                    // محاسبه مجموع دقایق موظفی، اضافه‌کاری تاییدشده و کسورات
+                    int regMins = snapshotDays.Sum(d => d.RegularMinutes);
+                    int overMins = snapshotDays.Sum(d => d.OvertimeMinutes);
+                    int dedMins = snapshotDays.Sum(d => d.DeductionMinutes);
+                    string snapshotJson = JsonSerializer.Serialize(snapshotDays);
 
                     // ایجاد رکورد سند جدید در صورت نبود سابقه قبلی
                     if (archive == null)
@@ -187,6 +232,7 @@ namespace sqlite_web.Services
 
             return authorized && success;
         }
+
 
         // به‌روزرسانی مستقیم جدول روزها و وضعیت اضافه‌کاری درون سند قطعی ماهانه همراه با ثبت اعلان
         public async Task<bool> UpdateArchivedDaysSnapshotAsync(

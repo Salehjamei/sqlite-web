@@ -167,15 +167,25 @@ else
                                         @if (ArchDayStatusType == "Normal")
                                         {
                                             <div class="col-md-2 col-6">
+                                                <label class="form-label text-muted fw-bold mb-0.5" style="font-size: 10px;">
+                                                    @CalendarManager.Translate("PCal_AdminPanel_RegularLabel")
+                                                </label>
                                                 <input type="text" class="form-control form-control-sm text-center font-monospace fw-bold" @bind="ArchDayRegInput" placeholder="08:00" />
                                             </div>
                                             <div class="col-md-2 col-6">
+                                                <label class="form-label text-muted fw-bold mb-0.5" style="font-size: 10px;">
+                                                    @CalendarManager.Translate("PCal_AdminPanel_OvertimeLabel")
+                                                </label>
                                                 <input type="text" class="form-control form-control-sm text-center font-monospace fw-bold" @bind="ArchDayOverInput" placeholder="02:00" />
                                             </div>
                                         }
                                         <div class="col-md col-12">
-                                            <input type="text" class="form-control form-control-sm" @bind="ArchDayNoteInput" placeholder="Note..." />
+                                            <label class="form-label text-muted fw-bold mb-0.5" style="font-size: 10px;">
+                                                Note
+                                            </label>
+                                            <input type="text" class="form-control form-control-sm" @bind="ArchDayNoteInput" placeholder="..." />
                                         </div>
+
                                         <div class="col-auto d-flex gap-1">
                                             <button type="button" class="btn btn-sm btn-success fw-bold px-3" @onclick="SaveArchiveDayEditAsync">✓ @CalendarManager.Translate("SaveBtn")</button>
                                             <button type="button" class="btn btn-sm btn-secondary fw-bold px-2" @onclick="() => EditingArchiveDay = null">✕</button>
@@ -214,12 +224,19 @@ else
                                                 @onclick="() => { if (ad.Logs.Any()) ToggleArchivedDayLogs(ad.FormattedDate); }">
                                                 <td class="fw-bold" style="text-align: @(isRtl ? "right" : "left"); padding: 6px 8px;">
                                                     <div>@ad.DayName - @ad.FormattedDate</div>
-                                                    <span class="badge bg-dark bg-opacity-75 text-white mt-0.5" style="font-size: 9px;">@GetTranslatedArchiveStatus(ad.StatusName)</span>
+                                                    <div class="d-flex flex-wrap align-items-center gap-1 mt-0.5">
+                                                        <span class="badge bg-dark bg-opacity-75 text-white" style="font-size: 9px;">@GetTranslatedArchiveStatus(ad.StatusName)</span>
+                                                        @if (!string.IsNullOrWhiteSpace(ad.RecordedByAdminInfo))
+                                                        {
+                                                            <span class="badge bg-info text-dark" style="font-size: 9px;">👤 @ad.RecordedByAdminInfo</span>
+                                                        }
+                                                    </div>
                                                     @if (!string.IsNullOrWhiteSpace(ad.AdminNote))
                                                     {
                                                         <div class="text-muted small">(@ad.AdminNote)</div>
                                                     }
                                                 </td>
+
 
                                                 <td class="font-monospace fw-bold">
                                                     @if (ad.Logs.Any())
@@ -236,10 +253,27 @@ else
                                                 <td class="text-primary font-monospace fw-bold">@ad.RegularFormatted</td>
 
                                                 <td @onclick:stopPropagation>
-                                                    @if (hasAnyOvertime)
+                                                                                                      @if (hasAnyOvertime)
                                                     {
                                                         string rawText = $"{displayRawOver / 60:00}:{displayRawOver % 60:00}";
+                                                        bool isFromManualDay = ad.StatusName == "ManualOverride" || !string.IsNullOrWhiteSpace(ad.RecordedByAdminInfo);
                                                         <div class="d-flex flex-column align-items-center gap-1">
+                                                            <div>
+                                                                @if (isFromManualDay)
+                                                                {
+                                                                    <span class="badge bg-primary bg-opacity-75 text-white" style="font-size: 9px;">
+                                                                        ✎ @CalendarManager.Translate("PCal_MainHome_SourceManual")
+                                                                    </span>
+                                                                }
+                                                                else if (ad.Logs.Any())
+                                                                {
+                                                                    <span class="badge bg-secondary bg-opacity-75 text-white" style="font-size: 9px;">
+                                                                        🕒 @CalendarManager.Translate("PCal_Monthly_LogsCountLabel") (@ad.Logs.Count)
+                                                                    </span>
+                                                                }
+                                                            </div>
+
+                                                            @* نشان وضعیت فعلی تایید یا رد اضافه‌کاری *@
                                                             <div class="font-monospace fw-bold">
                                                                 @if (ad.OvertimeApprovalStatus == "Approved")
                                                                 {
@@ -255,6 +289,7 @@ else
                                                                 }
                                                             </div>
 
+                                                            @* دکمه‌های عملیاتی تایید یا رد دستی توسط ادمین دارای مجوز *@
                                                             @if (canEdit)
                                                             {
                                                                 <div class="d-flex gap-1">
@@ -281,6 +316,7 @@ else
                                                         <span class="text-muted font-monospace">00:00</span>
                                                     }
                                                 </td>
+
                                                 <!-- ستون جمع کل ساعات تاییدشده روز -->
                                                 <td class="text-success font-monospace fw-bold">@ad.TotalFormatted</td>
 

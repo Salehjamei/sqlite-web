@@ -116,3 +116,7 @@ tr.row-complete-with-overtime {
         border: none !important;
     }
 }
+/* شفاف کردن پس‌زمینه سلول‌ها روی ردیف‌های دارای گرادیان درصدی پویا */
+tr.row-percent-gradient > td {
+    background-color: transparent !important;
+}

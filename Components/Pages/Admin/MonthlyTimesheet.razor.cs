@@ -10,22 +10,30 @@ using System.Threading.Tasks;
 
 namespace sqlite_web.Components.Pages
 {
-    // صفحه مستقل ماهنامه جامع، ثبت کارکرد دستی روزانه، خروجی اکسل و چاپ
+    // صفحه مستقل ماهنامه جامع، ثبت تردد دستی، کنترل سریع ورود/خروج، رنگ‌بندی درصدی و ثبت کامل اعلانات
     public partial class MonthlyTimesheet : AppBaseComponent, IDisposable
     {
         [Inject] public AdminStateService AdminState { get; set; } = default!;
         [Inject] public PersonnelService PersonnelSvc { get; set; } = default!;
+        [Inject] public GeoLocationService GeoService { get; set; } = default!;
+        [Inject] public SystemErrorLoggerService ErrorLogger { get; set; } = default!;
         [Inject] public IJSRuntime JSRuntime { get; set; } = default!;
+
         // دریافت شناسه کارمند هنگام ورود مستقیم از جدول پرسنل یا کارنامه
         [Parameter] public int? InitialEmployeeId { get; set; }
 
-        // نوع وضعیت انتخاب‌شده در مودال ثبت دستی/مرخصی ("Normal", "PaidLeave", "SickLeave", "UnpaidLeave")
+        // نوع وضعیت انتخاب‌شده در مودال ثبت دستی/مرخصی
         protected string SelectedDayStatusType { get; set; } = "Normal";
 
         // متغیرهای ویرایش سریع یک رکورد تردد خاص در زیرمنوی بازشونده روز
         protected int? EditingSubLogId { get; set; } = null;
         protected string EditSubLogIn { get; set; } = "07:00";
         protected string EditSubLogOut { get; set; } = "17:30";
+
+        // متغیرهای افزودن دستی رکورد جدید شروع و پایان تردد در یک روز مشخص
+        protected DateTime? AddingLogForDate { get; set; } = null;
+        protected string NewSubLogIn { get; set; } = "07:00";
+        protected string NewSubLogOut { get; set; } = "17:30";
 
         // لیست پرسنل و کارمند انتخاب‌شده برای مشاهده ماهنامه
         protected List<Employee> Employees { get; set; } = new();
@@ -50,58 +58,73 @@ namespace sqlite_web.Components.Pages
 
         protected bool canEditPerm => AdminState.isCurrentUserSuperAdmin || (AdminState.CurrentOnlineAdmin?.CanEditEmployee ?? false);
 
-        // مقداردهی اولیه صفحه ماهنامه، احراز هویت ادمین و انتخاب کارمند هدف (از پارامتر آدرس یا اولین نفر لیست)
+        // مقداردهی اولیه صفحه ماهنامه، احراز هویت ادمین و انتخاب کارمند هدف
         protected override async Task OnInitializedAsync()
         {
-            // اتصال به رویداد تغییر وضعیت مرکزی جهت همگام‌سازی لحظه‌ای زبان و تقویم
             AdminState.OnChange += HandleStateChanged;
-
-            // بررسی اصالت سشن و سطح دسترسی ادمین آنلاین
             await AdminState.CheckAccessAndRedirectAsync();
 
             if (AdminState.IsAuthorized)
             {
-                // بارگذاری آخرین قوانین ساعت کاری، تعطیلات و فرجه تاخیر از سرور
                 await AdminState.LoadWorkSettingsAsync();
-
-                // واکشی لیست کامل پرسنل از سرویس پرسنل
                 Employees = await PersonnelSvc.GetEmployeesAsync(onlyVisibleInKiosk: false);
 
-                // اگر شناسه کارمند از صفحه پنل یا کارنامه در URL ارسال شده باشد، همان کارمند انتخاب می‌شود
                 if (InitialEmployeeId.HasValue && Employees.Any(e => e.Id == InitialEmployeeId.Value))
                 {
                     SelectedEmployeeId = InitialEmployeeId.Value;
                 }
-                // در غیر این صورت اولین کارمند لیست به صورت پیش‌فرض انتخاب می‌شود
                 else if (Employees.Any())
                 {
                     SelectedEmployeeId = Employees.First().Id;
                 }
             }
         }
-        // تنظیم خودکار سال و ماه روی آخرین ماه حضور کارمند (و در صورت نبود تردد روی ماه جاری امروز)
-        protected async Task SelectLatestAttendanceMonthForEmployeeAsync()
-        {
-            if (CalendarManager == null) CalendarManager = new sqlite_web.Components.Models.Calendar.PCalendar();
 
-            DateTime targetBaseDate = DateTime.Today;
-            if (SelectedEmployeeId > 0)
+        // محاسبه استایل گرادیان درصدی ردیف بر اساس سهم ساعت موظفی، اضافه‌کاری و غیبت/کسری
+        protected string GetRowPercentageGradientStyle(PersonnelService.MonthlyDaySheetItem d)
+        {
+            // برای مرخصی‌ها و اصلاحات دستی خاص، رنگ ثابت همان وضعیت حفظ می‌شود
+            if (d.Status == PersonnelService.DailySheetStatus.PaidLeave ||
+                d.Status == PersonnelService.DailySheetStatus.SickLeave ||
+                d.Status == PersonnelService.DailySheetStatus.UnpaidLeave ||
+                d.Status == PersonnelService.DailySheetStatus.ManualOverride)
             {
-                DateTime? latestAtt = await PersonnelSvc.GetLatestAttendanceDateAsync(SelectedEmployeeId);
-                if (latestAtt.HasValue)
-                {
-                    targetBaseDate = latestAtt.Value;
-                }
+                return string.Empty;
             }
 
-            CalendarManager.SyncFormCalendarFields(targetBaseDate, targetBaseDate);
-            SelectedYear = CalendarManager.ManualInYear ?? string.Empty;
-            SelectedMonth = CalendarManager.ManualInMonth ?? string.Empty;
-            ClampSelectedPeriodToEmployeeHireDate();
+            // استخراج سقف دقایق موظفی یک روز کاری از تنظیمات سرور
+            var settings = AdminState.CurrentSettings;
+            TimeSpan regStart = TimeSpan.TryParse(settings?.RegularStartTime ?? "07:00", out var s) ? s : TimeSpan.FromHours(7);
+            TimeSpan regEnd = TimeSpan.TryParse(settings?.RegularEndTime ?? "17:30", out var e) ? e : TimeSpan.FromHours(17).Add(TimeSpan.FromMinutes(30));
+            double expectedDayMins = Math.Max(1, (regEnd - regStart).TotalMinutes);
+
+            bool isRtl = CurrentLanguage == "fa" || CurrentLanguage == "ar";
+            string dir = isRtl ? "270deg" : "90deg";
+
+            // رنگ‌های استاندارد وضعیت‌ها
+            const string colorRegular = "#d1f2eb";   // سبز ملایم (موظفی)
+            const string colorOvertime = "#ffe69c";  // طلایی (اضافه‌کاری)
+            const string colorAbsent = "#ffd6d6";    // قرمز ملایم (غیبت/کسری)
+            const string colorHoliday = "#fff8d6";   // زرد ملایم (تعطیل)
+
+            // حالت روز تعطیل: نمایش سهم اضافه‌کاری در برابر زمینه تعطیل
+            if (d.IsHoliday)
+            {
+                if (d.OvertimeMinutes <= 0) return string.Empty;
+                double overPct = Math.Min(100, Math.Round((d.OvertimeMinutes / expectedDayMins) * 100, 1));
+                return $"background: linear-gradient({dir}, {colorOvertime} 0%, {colorOvertime} {overPct}%, {colorHoliday} {overPct}%, {colorHoliday} 100%) !important;";
+            }
+
+            // محاسبه درصد سهم موظفی، اضافه‌کاری و کسری/غیبت در روزهای عادی
+            double totalScale = Math.Max(expectedDayMins, d.RegularMinutes + d.OvertimeMinutes);
+            double regPct = Math.Clamp(Math.Round((d.RegularMinutes / totalScale) * 100, 1), 0, 100);
+            double overPctNormal = Math.Clamp(Math.Round((d.OvertimeMinutes / totalScale) * 100, 1), 0, 100 - regPct);
+            double endOfWorkPct = Math.Clamp(regPct + overPctNormal, 0, 100);
+
+            return $"background: linear-gradient({dir}, {colorRegular} 0%, {colorRegular} {regPct}%, {colorOvertime} {regPct}%, {colorOvertime} {endOfWorkPct}%, {colorAbsent} {endOfWorkPct}%, {colorAbsent} 100%) !important;";
         }
 
-
-        // ذخیره سال و ماه انتخاب‌شده توسط ادمین در حافظه مرورگر جهت ادامه کار در مراجعات بعدی
+        // ذخیره سال و ماه انتخاب‌شده توسط ادمین در حافظه مرورگر
         protected async Task SaveSelectedPeriodToStorageAsync()
         {
             try
@@ -112,7 +135,7 @@ namespace sqlite_web.Components.Pages
             catch { }
         }
 
-        // بازیابی آخرین سال و ماه انتخاب‌شده ادمین یا انتخاب خودکار آخرین ماه حضور کارمند در اولین ورود
+        // بازیابی آخرین سال و ماه انتخاب‌شده ادمین یا انتخاب خودکار آخرین ماه حضور کارمند
         protected async Task InitializePeriodForAdminAsync()
         {
             if (CalendarManager == null) CalendarManager = new sqlite_web.Components.Models.Calendar.PCalendar();
@@ -133,7 +156,6 @@ namespace sqlite_web.Components.Pages
             }
             catch { }
 
-            // در صورت نبود انتخاب قبلی از ادمین، صفحه روی آخرین ماه حضور کارمند (نزدیک‌ترین به امروز) باز می‌شود
             if (!hasSavedPeriod)
             {
                 DateTime targetBaseDate = DateTime.Today;
@@ -151,32 +173,24 @@ namespace sqlite_web.Components.Pages
                 SelectedMonth = CalendarManager.ManualInMonth ?? string.Empty;
             }
 
-            // اطمینان از قرار داشتن دوره انتخاب‌شده در بازه مجاز تاریخ شروع به کار کارمند
             ClampSelectedPeriodToEmployeeHireDate();
         }
-        // همگام‌سازی زبان و تقویم، بازیابی آخرین ماه کاری ادمین یا آخرین ماه حضور کارمند
+        // همگام‌سازی زبان و تقویم، بازیابی آخرین ماه کاری ادمین و بارگذاری جدول ماهنامه
         protected override async Task OnAfterRenderAsync(bool firstRender)
         {
             if (firstRender)
             {
-                // بازیابی زبان و نوع تقویم فعال از حافظه مرورگر کلاینت
                 await LoadStoredLanguageAndCalendarAsync();
                 if (CalendarManager != null)
                 {
                     CalendarManager.CurrentLanguage = CurrentLanguage;
                 }
 
-                // بازیابی آخرین سال و ماه انتخاب‌شده ادمین یا تنظیم خودکار روی آخرین ماه حضور کارمند
                 await InitializePeriodForAdminAsync();
-
-                // واکشی و محاسبه کامل جدول روزهای ماهنامه برای دوره انتخاب‌شده
                 await LoadMonthlySheetAsync();
-
-                // بازرندر رابط کاربری جهت نمایش داده‌های بارگذاری‌شده
                 await InvokeAsync(StateHasChanged);
             }
         }
-
 
         private async void HandleStateChanged()
         {
@@ -190,6 +204,7 @@ namespace sqlite_web.Components.Pages
         {
             AdminState.OnChange -= HandleStateChanged;
         }
+
         // واکشی و محاسبه جدول ماهنامه از سرویس پرسنل برای کارمند، سال و ماه انتخاب‌شده
         protected async Task LoadMonthlySheetAsync()
         {
@@ -208,18 +223,190 @@ namespace sqlite_web.Components.Pages
                 settings: AdminState.CurrentSettings
             );
         }
-        // نگهداری شناسه‌های ترددهای تیک‌خورده توسط ادمین در زیرمنوی روز
-        protected HashSet<int> SelectedMergeLogIds { get; set; } = new();
 
-        // ساعت شروع و پایان پیشنهادی و قابل ویرایش دستی برای ادغام موارد تیک‌خورده
+        // ثبت سریع ورود (AdminFast) در ماهنامه همراه با مختصات مکانی ادمین و ثبت در اعلانات
+        protected async Task FastClockInFromMonthlyAsync()
+        {
+            if (!canEditPerm || SelectedEmployeeId <= 0) return;
+
+            try
+            {
+                int? currentAdminId = AdminState.CurrentOnlineAdmin?.Id;
+                string currentAdminName = AdminState.CurrentOnlineAdmin?.Username ?? "Admin";
+                var now = DateTime.Now;
+                var adminLoc = await GeoService.GetCurrentDeviceLocationAsync();
+
+                var result = await PersonnelSvc.RecordClockInAsync(
+                    employeeId: SelectedEmployeeId,
+                    clockInTime: now,
+                    entrySource: "AdminFast",
+                    coordinates: adminLoc.FormattedCoordinates,
+                    locationName: null,
+                    adminId: currentAdminId
+                );
+
+                var targetEmp = Employees.FirstOrDefault(e => e.Id == SelectedEmployeeId);
+                if (!result.Success)
+                {
+                    TriggerToast("Timesheet", "QuickAttendance", "PCal_MainHome_AlreadyHasOpenRecord", isError: true, targetEmp: targetEmp);
+                    return;
+                }
+
+                string coloredEmpName = $"<span style='color: #dc3545; font-weight: 900;'>«{targetEmp?.FullName ?? "-"}»</span>";
+                TriggerToast(
+                    category: "Timesheet",
+                    subCategory: "QuickAttendance",
+                    messageKey: "PCal_AdminPanel_FastInSuccess",
+                    args: new object[] { coloredEmpName },
+                    isError: false,
+                    targetEmp: targetEmp,
+                    eventDate: now.ToString("yyyy-MM-dd"),
+                    eventTime: now.ToString("HH:mm:ss")
+                );
+
+                if (adminLoc.Success && !string.IsNullOrEmpty(adminLoc.FormattedCoordinates))
+                {
+                    await GeoService.LogLocationAuditSilentlyAsync(
+                        subCategory: "AdminLocation",
+                        messageKey: "PCal_Loc_AdminFastInLocLog",
+                        args: new object[] { coloredEmpName, adminLoc.FormattedCoordinates },
+                        actorAdminId: currentAdminId,
+                        actorAdminUsername: currentAdminName,
+                        targetEmp: targetEmp,
+                        eventDate: now.ToString("yyyy-MM-dd"),
+                        eventTime: now.ToString("HH:mm:ss")
+                    );
+                }
+
+                await LoadMonthlySheetAsync();
+            }
+            catch (Exception ex)
+            {
+                await ErrorLogger.LogBackendErrorAsync("MonthlyTimesheet.FastClockInFromMonthlyAsync", ex, AdminState.CurrentOnlineAdmin?.Id, AdminState.adminUsername, null, CurrentLanguage);
+            }
+        }
+
+        // ثبت سریع خروج (AdminFast) روی تردد باز در ماهنامه همراه با مختصات مکانی و ثبت در اعلانات
+        protected async Task FastClockOutFromMonthlyAsync(int attendanceId)
+        {
+            if (!canEditPerm || attendanceId <= 0) return;
+
+            try
+            {
+                int? currentAdminId = AdminState.CurrentOnlineAdmin?.Id;
+                string currentAdminName = AdminState.CurrentOnlineAdmin?.Username ?? "Admin";
+                var now = DateTime.Now;
+                var adminLoc = await GeoService.GetCurrentDeviceLocationAsync();
+
+                var updated = await PersonnelSvc.RecordClockOutAsync(
+                    attendanceId: attendanceId,
+                    clockOutTime: now,
+                    coordinates: adminLoc.FormattedCoordinates,
+                    adminId: currentAdminId
+                );
+
+                if (updated != null)
+                {
+                    var targetEmp = Employees.FirstOrDefault(e => e.Id == updated.EmployeeId);
+                    string coloredEmpName = $"<span style='color: #dc3545; font-weight: 900;'>«{targetEmp?.FullName ?? "-"}»</span>";
+
+                    TriggerToast(
+                        category: "Timesheet",
+                        subCategory: "QuickAttendance",
+                        messageKey: "PCal_AdminPanel_FastOutSuccess",
+                        args: new object[] { coloredEmpName },
+                        isError: false,
+                        targetEmp: targetEmp,
+                        eventDate: now.ToString("yyyy-MM-dd"),
+                        eventTime: now.ToString("HH:mm:ss")
+                    );
+
+                    if (adminLoc.Success && !string.IsNullOrEmpty(adminLoc.FormattedCoordinates))
+                    {
+                        await GeoService.LogLocationAuditSilentlyAsync(
+                            subCategory: "AdminLocation",
+                            messageKey: "PCal_Loc_AdminFastOutLocLog",
+                            args: new object[] { coloredEmpName, adminLoc.FormattedCoordinates },
+                            actorAdminId: currentAdminId,
+                            actorAdminUsername: currentAdminName,
+                            targetEmp: targetEmp,
+                            eventDate: now.ToString("yyyy-MM-dd"),
+                            eventTime: now.ToString("HH:mm:ss")
+                        );
+                    }
+
+                    await LoadMonthlySheetAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                await ErrorLogger.LogBackendErrorAsync("MonthlyTimesheet.FastClockOutFromMonthlyAsync", ex, AdminState.CurrentOnlineAdmin?.Id, AdminState.adminUsername, null, CurrentLanguage);
+            }
+        }
+
+        // باز کردن فرم افزودن رکورد شروع و پایان دستی جدید برای یک روز مشخص در ماهنامه
+        protected void StartAddManualSubLog(DateTime workDate)
+        {
+            if (!canEditPerm) return;
+            AddingLogForDate = workDate.Date;
+            ExpandedLogsDate = workDate.Date;
+            EditingSubLogId = null;
+            NewSubLogIn = AdminState.CurrentSettings?.RegularStartTime ?? "07:00";
+            NewSubLogOut = AdminState.CurrentSettings?.RegularEndTime ?? "17:30";
+        }
+
+        // ذخیره رکورد شروع و پایان دستی جدید همراه با جلوگیری از تردد تکراری یا هم‌پوشان و ثبت در اعلانات
+        protected async Task SaveNewManualSubLogAsync(DateTime workDate)
+        {
+            if (!canEditPerm || SelectedEmployeeId <= 0) return;
+
+            var targetEmp = Employees.FirstOrDefault(e => e.Id == SelectedEmployeeId);
+
+            if (!DateTime.TryParse($"{workDate:yyyy-MM-dd} {NewSubLogIn}", out DateTime newIn) ||
+                !DateTime.TryParse($"{workDate:yyyy-MM-dd} {NewSubLogOut}", out DateTime newOut))
+            {
+                TriggerToast("Timesheet", "Validation", "PCal_Archive_InvalidTimeFormatErr", isError: true, targetEmp: targetEmp);
+                return;
+            }
+
+            var res = await PersonnelSvc.SaveOrUpdateManualAttendanceWithValidationAsync(
+                editingAttendanceId: null,
+                employeeId: SelectedEmployeeId,
+                inTime: newIn,
+                outTime: newOut,
+                adminId: AdminState.CurrentOnlineAdmin?.Id,
+                auditReason: CalendarManager.Translate("PCal_AdminPanel_AuditEditReason"),
+                calManager: CalendarManager
+            );
+
+            if (!res.Success)
+            {
+                toastCategory = "Timesheet";
+                toastSubCategory = "Validation";
+                toastMessageKey = string.Empty;
+                toastMessageArgs = null;
+                toastMessage = res.ErrorMessage;
+                isToastError = true;
+                toastTargetEmployee = targetEmp;
+                showToast = true;
+                return;
+            }
+
+
+
+            AddingLogForDate = null;
+            await LoadMonthlySheetAsync();
+        }
+
+        protected HashSet<int> SelectedMergeLogIds { get; set; } = new();
         protected string MergePreviewInTime { get; set; } = "07:00";
         protected string MergePreviewOutTime { get; set; } = "17:30";
 
-        // باز یا بسته کردن لیست تمام ورود و خروج‌های یک روز و پاکسازی تیک‌های قبلی
         protected void ToggleDayLogs(DateTime date)
         {
             SelectedMergeLogIds.Clear();
             EditingSubLogId = null;
+            AddingLogForDate = null;
 
             if (ExpandedLogsDate.HasValue && ExpandedLogsDate.Value.Date == date.Date)
                 ExpandedLogsDate = null;
@@ -227,7 +414,6 @@ namespace sqlite_web.Components.Pages
                 ExpandedLogsDate = date.Date;
         }
 
-        // تغییر وضعیت تیک یک تردد و محاسبه خودکار کمترین ورود و بیشترین خروج بین موارد تیک‌خورده
         protected void ToggleMergeLogSelection(Attendance log, List<Attendance> allDayLogs, object? isCheckedObj)
         {
             if (!canEditPerm) return;
@@ -238,7 +424,6 @@ namespace sqlite_web.Components.Pages
             else
                 SelectedMergeLogIds.Remove(log.Id);
 
-            // محاسبه خودکار شروع اولیه و پایان نهایی بین ترددهای تیک‌خورده به عنوان پیش‌نمایش
             var checkedLogs = allDayLogs.Where(l => SelectedMergeLogIds.Contains(l.Id) && l.ClockInTime.HasValue).ToList();
             if (checkedLogs.Count >= 2)
             {
@@ -254,7 +439,6 @@ namespace sqlite_web.Components.Pages
             }
         }
 
-        // ثبت نهایی ادغام ترددهای تیک‌خورده با ساعت‌های تایید یا اصلاح‌شده توسط ادمین
         protected async Task ConfirmSelectiveMergeAsync(DateTime workDate)
         {
             if (!canEditPerm || SelectedMergeLogIds.Count < 2) return;
@@ -279,7 +463,6 @@ namespace sqlite_web.Components.Pages
             }
         }
 
-        // تبدیل رشته ساعت HH:mm به مجموع دقایق
         private int ParseHoursTextToMinutes(string timeText)
         {
             if (string.IsNullOrWhiteSpace(timeText)) return 0;
@@ -290,7 +473,7 @@ namespace sqlite_web.Components.Pages
                 return Math.Max(0, onlyHours * 60);
             return 0;
         }
-        // بازگرداندن یک روز اصلاح‌شده به حالت محاسبه خودکار سیستم همراه با بررسی مجوز ادمین
+
         protected async Task ResetManualOverrideAsync(DateTime date)
         {
             if (!canEditPerm || SelectedEmployeeId <= 0) return;
@@ -298,14 +481,25 @@ namespace sqlite_web.Components.Pages
             await LoadMonthlySheetAsync();
         }
 
-
-        // اجرای فرمان چاپ مستقیم مرورگر برای ماهنامه
+        // اجرای چاپ مستقیم ماهنامه همراه با ثبت رویداد در تاریخچه اعلانات
         protected async Task PrintTimesheetAsync()
         {
-            try { await JSRuntime.InvokeVoidAsync("window.print"); } catch { }
+            try
+            {
+                await PersonnelSvc.LogTimesheetActivityAsync(
+                    SelectedEmployeeId,
+                    AdminState.CurrentOnlineAdmin?.Id,
+                    "PrintTimesheet",
+                    "PCal_Monthly_PrintBtn",
+                    $"{SelectedYear}/{SelectedMonth}",
+                    "Info"
+                );
+                await JSRuntime.InvokeVoidAsync("window.print");
+            }
+            catch { }
         }
 
-        // تولید و دانلود فایل اکسل (CSV UTF-8 با BOM) شامل تمام روزها و جمع‌های نهایی ماهنامه
+        // تولید فایل اکسل ماهنامه همراه با ثبت رویداد در تاریخچه اعلانات
         protected async Task ExportToExcelCsvAsync()
         {
             if (CurrentSheet == null || SelectedEmployeeId <= 0) return;
@@ -340,9 +534,21 @@ namespace sqlite_web.Components.Pages
                 document.body.removeChild(link);
             ";
 
-            try { await JSRuntime.InvokeVoidAsync("eval", jsDownload); } catch { }
+            try
+            {
+                await PersonnelSvc.LogTimesheetActivityAsync(
+                    SelectedEmployeeId,
+                    AdminState.CurrentOnlineAdmin?.Id,
+                    "ExportExcelTimesheet",
+                    "PCal_Monthly_ExportExcelBtn",
+                    $"{SelectedYear}/{SelectedMonth}",
+                    "Info"
+                );
+                await JSRuntime.InvokeVoidAsync("eval", jsDownload);
+            }
+            catch { }
         }
-        // استخراج سال‌های مجاز از تاریخ شروع به کار کارمند انتخاب‌شده تا سال جاری
+
         protected List<string> GetAllowedYearsForSelectedEmployee()
         {
             var allYears = CalendarManager.GetFormYears();
@@ -362,7 +568,6 @@ namespace sqlite_web.Components.Pages
             return filtered.Any() ? filtered : allYears;
         }
 
-        // استخراج ماه‌های مجاز در سال انتخاب‌شده (از ماه شروع به کار تا ماه جاری)
         protected List<KeyValuePair<string, string>> GetAllowedMonthsForSelectedEmployee()
         {
             var allMonths = CalendarManager.GetFormMonths();
@@ -382,7 +587,6 @@ namespace sqlite_web.Components.Pages
             return filtered.Any() ? filtered : allMonths;
         }
 
-        // همگام‌سازی خودکار سال و ماه انتخاب‌شده در صورت خارج بودن از بازه شروع به کار کارمند
         protected void ClampSelectedPeriodToEmployeeHireDate()
         {
             var allowedYears = GetAllowedYearsForSelectedEmployee();
@@ -398,7 +602,6 @@ namespace sqlite_web.Components.Pages
             }
         }
 
-        // باز کردن پنجره ثبت دستی ساعت نهایی یا تعیین نوع مرخصی/غیبت برای یک روز
         protected void OpenManualOverrideModal(PersonnelService.MonthlyDaySheetItem dayItem)
         {
             if (!canEditPerm) return;
@@ -410,7 +613,6 @@ namespace sqlite_web.Components.Pages
             ShowOverrideModal = true;
         }
 
-        // ذخیره نهایی ساعت دستی یا نوع مرخصی/غیبت روز در دیتابیس و بازمحاسبه ماهنامه
         protected async Task SaveManualOverrideAsync()
         {
             if (TargetOverrideDay == null || SelectedEmployeeId <= 0) return;
@@ -430,38 +632,56 @@ namespace sqlite_web.Components.Pages
 
             ShowOverrideModal = false;
             await LoadMonthlySheetAsync();
-        }     
-        // شروع ویرایش سریع ساعت ورود و خروج یک تردد در زیرمنوی بازشونده روز
+        }
+
         protected void StartEditSubLog(Attendance log)
         {
             if (!canEditPerm) return;
             EditingSubLogId = log.Id;
+            AddingLogForDate = null;
             EditSubLogIn = log.ClockInTime?.ToString("HH:mm") ?? "07:00";
             EditSubLogOut = log.ClockOutTime?.ToString("HH:mm") ?? "17:30";
         }
 
-        // ذخیره ویرایش سریع ساعت یک تردد در زیرمنوی روز
+        // ذخیره ویرایش سریع ساعت یک تردد در زیرمنوی روز همراه با کنترل تکراری/هم‌پوشان بودن و ثبت در اعلانات
         protected async Task SaveEditSubLogAsync(Attendance log)
         {
             if (!canEditPerm || !log.ClockInTime.HasValue) return;
-            if (DateTime.TryParse($"{log.ClockInTime.Value:yyyy-MM-dd} {EditSubLogIn}", out DateTime newIn) &&
-                DateTime.TryParse($"{log.ClockInTime.Value:yyyy-MM-dd} {EditSubLogOut}", out DateTime newOut) &&
-                newOut >= newIn)
+
+            var targetEmp = Employees.FirstOrDefault(e => e.Id == log.EmployeeId);
+
+            if (!DateTime.TryParse($"{log.ClockInTime.Value:yyyy-MM-dd} {EditSubLogIn}", out DateTime newIn) ||
+                !DateTime.TryParse($"{log.ClockInTime.Value:yyyy-MM-dd} {EditSubLogOut}", out DateTime newOut))
             {
-                await PersonnelSvc.SaveOrUpdateManualAttendanceAsync(
-                    editingAttendanceId: log.Id,
-                    employeeId: log.EmployeeId,
-                    inTime: newIn,
-                    outTime: newOut,
-                    adminId: AdminState.CurrentOnlineAdmin?.Id,
-                    auditReason: CalendarManager.Translate("PCal_AdminPanel_AuditEditReason")
-                );
-                EditingSubLogId = null;
-                await LoadMonthlySheetAsync();
+                TriggerToast("Timesheet", "Validation", "PCal_Archive_InvalidTimeFormatErr", isError: true, targetEmp: targetEmp);
+                return;
             }
+
+            var res = await PersonnelSvc.SaveOrUpdateManualAttendanceWithValidationAsync(
+                editingAttendanceId: log.Id,
+                employeeId: log.EmployeeId,
+                inTime: newIn,
+                outTime: newOut,
+                adminId: AdminState.CurrentOnlineAdmin?.Id,
+                auditReason: CalendarManager.Translate("PCal_AdminPanel_AuditEditReason"),
+                calManager: CalendarManager
+            );
+
+            if (!res.Success)
+            {
+                toastCategory = "Timesheet";
+                toastSubCategory = "Validation";
+                toastMessageKey = string.Empty;
+                toastMessageArgs = null;
+                toastMessage = res.ErrorMessage;
+                isToastError = true;
+                toastTargetEmployee = targetEmp;
+                showToast = true;
+                return;
+            }
+
+            EditingSubLogId = null;
+            await LoadMonthlySheetAsync();
         }
-        // کنترل نمایش ماژول مستقل حساب‌وکتاب و تسویه حقوق ماهانه
-        protected bool ShowArchivePayrollModal { get; set; } = false;
-        protected void OpenArchivePayrollModalAsync() => ShowArchivePayrollModal = true;    
     }
 }

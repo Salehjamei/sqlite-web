@@ -201,6 +201,7 @@ namespace sqlite_web.Components.Pages.Admin
 
             AddingLogForArchiveDate = null;
             ExpandedArchivedDate = day.FormattedDate;
+            RecalculateArchivedDayFromLogs(day);
             await FinancialSvc.UpdateArchivedDaysSnapshotAsync(Overview.ExistingArchive.Id, ArchivedDaysList, AdminState.CurrentOnlineAdmin?.Id);
             await ReloadArchiveOverviewAsync();
             ShowAlert("alert-success", string.Format(CalendarManager.Translate("PCal_Archive_LogAddedMsg"), NewArchLogIn, NewArchLogOut, day.FormattedDate));
@@ -221,6 +222,7 @@ namespace sqlite_web.Components.Pages.Admin
             day.Logs[index].ClockOutText = EditArchLogOut.Trim();
             EditingArchLogIndex = null;
 
+            RecalculateArchivedDayFromLogs(day);
             await FinancialSvc.UpdateArchivedDaysSnapshotAsync(Overview.ExistingArchive.Id, ArchivedDaysList, AdminState.CurrentOnlineAdmin?.Id);
             await ReloadArchiveOverviewAsync();
             ShowAlert("alert-success", CalendarManager.Translate("PCal_Archive_LogEditedMsg"));
@@ -304,7 +306,10 @@ namespace sqlite_web.Components.Pages.Admin
             EditingArchiveDay.TotalFormatted = $"{(regMins + overMins) / 60:00}:{(regMins + overMins) % 60:00}";
             EditingArchiveDay.AdminNote = ArchDayNoteInput;
 
+            EditingArchiveDay.AdminNote = ArchDayNoteInput;
+            EditingArchiveDay.RecordedByAdminInfo = $"{AdminState.CurrentOnlineAdmin?.Username ?? "Admin"} ({DateTime.Now:HH:mm})";
             EditingArchiveDay = null;
+
             await FinancialSvc.UpdateArchivedDaysSnapshotAsync(Overview.ExistingArchive.Id, ArchivedDaysList, AdminState.CurrentOnlineAdmin?.Id);
             await ReloadArchiveOverviewAsync();
             ShowAlert("alert-success", CalendarManager.Translate("PCal_Archive_DayEditedMsg"));
@@ -315,6 +320,7 @@ namespace sqlite_web.Components.Pages.Admin
         {
             if (Overview?.ExistingArchive == null || index < 0 || index >= day.Logs.Count) return;
             day.Logs.RemoveAt(index);
+            RecalculateArchivedDayFromLogs(day);
             await FinancialSvc.UpdateArchivedDaysSnapshotAsync(Overview.ExistingArchive.Id, ArchivedDaysList, AdminState.CurrentOnlineAdmin?.Id);
             await ReloadArchiveOverviewAsync();
             ShowAlert("alert-warning", CalendarManager.Translate("PCal_Archive_LogDeletedMsg"));
@@ -370,5 +376,61 @@ namespace sqlite_web.Components.Pages.Admin
         {
             return TryParseExactMinutes(txt, out int mins) ? mins : 0;
         }
+        // بازمحاسبه خودکار دقایق موظفی و اضافه‌کاری روز از روی ترددهای ثبت‌شده در سند قطعی
+        private void RecalculateArchivedDayFromLogs(EmployeeFinancialService.ArchivedDaySnapshot day)
+        {
+            var settings = AdminState.CurrentSettings;
+            TimeSpan regStart = TimeSpan.TryParse(settings?.RegularStartTime ?? "07:00", out var s) ? s : TimeSpan.FromHours(7);
+            TimeSpan regEnd = TimeSpan.TryParse(settings?.RegularEndTime ?? "17:30", out var e) ? e : TimeSpan.FromHours(17).Add(TimeSpan.FromMinutes(30));
+            bool isOvertimeEnabled = settings?.EnableOvertimeCalculation ?? true;
+
+            double regMins = 0;
+            double overMins = 0;
+
+            foreach (var lg in day.Logs)
+            {
+                if (!TryParseExactMinutes(lg.ClockInText, out int cInMins) ||
+                    !TryParseExactMinutes(lg.ClockOutText, out int cOutMins) ||
+                    cOutMins <= cInMins)
+                {
+                    continue;
+                }
+
+                int sStartMins = (int)regStart.TotalMinutes;
+                int sEndMins = (int)regEnd.TotalMinutes;
+
+                if (day.IsHoliday)
+                {
+                    if (isOvertimeEnabled) overMins += (cOutMins - cInMins);
+                    continue;
+                }
+
+                if (isOvertimeEnabled && cInMins < sStartMins)
+                    overMins += Math.Min(cOutMins, sStartMins) - cInMins;
+
+                int effIn = Math.Max(cInMins, sStartMins);
+                int effOut = Math.Min(cOutMins, sEndMins);
+                if (effIn < effOut)
+                    regMins += (effOut - effIn);
+
+                if (isOvertimeEnabled && cOutMins > sEndMins)
+                    overMins += cOutMins - Math.Max(cInMins, sEndMins);
+            }
+
+            int finalReg = (int)Math.Round(regMins);
+            int finalRawOver = isOvertimeEnabled ? (int)Math.Round(overMins) : 0;
+
+            day.DayStatusType = "Normal";
+            day.StatusName = day.Logs.Any() ? "Complete" : (day.IsHoliday ? "Holiday" : "Absent");
+            day.RegularMinutes = finalReg;
+            day.RawOvertimeMinutes = finalRawOver;
+            day.OvertimeMinutes = finalRawOver > 0 ? finalRawOver : 0;
+            day.OvertimeApprovalStatus = finalRawOver > 0 ? "Pending" : "None";
+            day.RegularFormatted = $"{finalReg / 60:00}:{finalReg % 60:00}";
+            day.RawOvertimeFormatted = $"{finalRawOver / 60:00}:{finalRawOver % 60:00}";
+            day.OvertimeFormatted = $"{day.OvertimeMinutes / 60:00}:{day.OvertimeMinutes % 60:00}";
+            day.TotalFormatted = $"{(finalReg + day.OvertimeMinutes) / 60:00}:{(finalReg + day.OvertimeMinutes) % 60:00}";
+        }
+
     }
 }
