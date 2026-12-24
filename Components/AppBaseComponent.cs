@@ -1,33 +1,108 @@
 ﻿using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
 using sqlite_web.Components.Models;
 using sqlite_web.Components.Models.Calendar;
+using sqlite_web.Services;
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
-
 
 namespace sqlite_web.Components
 {
-    /// <summary>
-    /// کلاس پایه اختصاصی ما که از کامپوننت بومی بلیزور ارث‌بری می‌کند
-    /// </summary>
-    public class AppBaseComponent : ComponentBase
+    // کلاس پایه مشترک تمام صفحات و ماژول‌ها جهت مدیریت زبان، تقویم، اعلان‌ها و پایش زنده امنیت نشست
+    public class AppBaseComponent : ComponentBase, IAsyncDisposable
     {
-        // تزریق حافظه محلی مرورگر
+        // تزریق حافظه رمزنگاری‌شده مرورگر جهت ذخیره و بازیابی تنظیمات کلاینت
         [Inject] public ProtectedLocalStorage LocalStorage { get; set; } = default!;
 
-        // نمونه‌سازی واحد از کلاس مدیریت تقویم و ویژگی‌های چندزبانه
+        // تزریق سرویس وضعیت و امنیت مدیران در سطح کلاس پایه جهت پایش سراسری نشست
+        [Inject] protected AdminStateService BaseAdminState { get; set; } = default!;
+
+        // تزریق سرویس ناوبری جهت کنترل تغییر مسیرها و ورود مستقیم با آدرس
+        [Inject] protected NavigationManager BaseNavManager { get; set; } = default!;
+
+        // نمونه‌سازی واحد از موتور مدیریت تقویم و ترجمه چهارزبانه
         protected PCalendar CalendarManager { get; set; } = new();
-        // متغیر کنترل زبان فعال
+
+        // نگهداری کد زبان فعال رابط کاربری
         protected string CurrentLanguage { get; set; } = "fa";
 
-        /// متد مشترک جهت بازیابی هم‌زمان تنظیمات زبان و نوع تقویم از حافظه مرورگر در تمام صفحات برنامه
+        // منابع مدیریت تایمر پس‌زمینه پایش اعتبار نشست در تب‌های باز
+        private CancellationTokenSource? _sessionWatchCts;
+        private bool _lastKnownAuthState = false;
+
+        // راه‌اندازی شنوندگان تغییر مسیر، تغییر وضعیت نشست و تایمر پایش زنده در لحظه ایجاد کامپوننت
+        protected override void OnInitialized()
+        {
+            _lastKnownAuthState = BaseAdminState.IsAuthorized;
+            BaseNavManager.LocationChanged += OnBaseLocationChanged;
+            BaseAdminState.OnChange += OnBaseAdminStateChanged;
+            StartSessionWatchdog();
+        }
+
+        // پایش اعتبار نشست بلافاصله پس از جابه‌جایی صفحه یا باز کردن مستقیم لینک
+        private async void OnBaseLocationChanged(object? sender, LocationChangedEventArgs e)
+        {
+            await ValidateSessionAcrossTabsAsync();
+        }
+
+        // به‌روزرسانی رابط کاربری صفحه هنگام تغییر وضعیت در سرویس مرکزی مدیران
+        private async void OnBaseAdminStateChanged()
+        {
+            await InvokeAsync(StateHasChanged);
+        }
+
+        // راه‌اندازی حلقه سبک پایش هر ۳ ثانیه یک‌بار جهت قفل آنی سایر تب‌ها هنگام خروج مدیر
+        private void StartSessionWatchdog()
+        {
+            _sessionWatchCts = new CancellationTokenSource();
+            var token = _sessionWatchCts.Token;
+
+            _ = Task.Run(async () =>
+            {
+                using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
+                try
+                {
+                    while (!token.IsCancellationRequested && await timer.WaitForNextTickAsync(token))
+                    {
+                        await InvokeAsync(ValidateSessionAcrossTabsAsync);
+                    }
+                }
+                catch (OperationCanceledException) { }
+            }, token);
+        }
+
+        // راستی‌آزمایی زنده توکن نشست از دیتابیس و قفل یا هدایت خودکار صفحه در صورت ابطال نشست
+        protected async Task<bool> ValidateSessionAcrossTabsAsync()
+        {
+            try
+            {
+                if (BaseNavManager.Uri.Contains("/login", StringComparison.OrdinalIgnoreCase))
+                    return BaseAdminState.IsAuthorized;
+
+                await BaseAdminState.CheckAccessAndRedirectAsync();
+
+                if (_lastKnownAuthState != BaseAdminState.IsAuthorized)
+                {
+                    _lastKnownAuthState = BaseAdminState.IsAuthorized;
+                    await InvokeAsync(StateHasChanged);
+                }
+
+                return BaseAdminState.IsAuthorized;
+            }
+            catch
+            {
+                return BaseAdminState.IsAuthorized;
+            }
+        }
+
+        // بازیابی هم‌زمان تنظیمات زبان و نوع تقویم ذخیره‌شده از حافظه رمزنگاری‌شده مرورگر
         protected async Task LoadStoredLanguageAndCalendarAsync()
         {
             try
             {
-                // بازیابی نوع تقویم سه‌گانه ذخیره‌شده (شمسی، میلادی یا هجری قمری) از حافظه مرورگر
                 var calTypeResult = await LocalStorage.GetAsync<string>("SystemCalendarTypeSetting");
                 if (calTypeResult.Success && !string.IsNullOrEmpty(calTypeResult.Value) && CalendarManager != null)
                 {
@@ -35,7 +110,6 @@ namespace sqlite_web.Components
                 }
                 else
                 {
-                    // بازیابی تنظیمات تقویم از کلید قدیمی در صورت عدم وجود تنظیمات جدید در حافظه مرورگر
                     var calendarResult = await LocalStorage.GetAsync<bool>("UsePersianCalendarSetting");
                     if (calendarResult.Success && CalendarManager != null)
                     {
@@ -43,23 +117,16 @@ namespace sqlite_web.Components
                     }
                 }
 
-                // بازیابی زبان فعال سیستم (فارسی، انگلیسی، ترکی یا عربی) از حافظه مرورگر
                 var langResult = await LocalStorage.GetAsync<string>("SystemLanguageSetting");
                 if (langResult.Success && !string.IsNullOrEmpty(langResult.Value))
                 {
                     CurrentLanguage = langResult.Value;
                 }
             }
-            catch
-            {
-                // مهار خطاهای احتمالی ارتباط با حافظه مرورگر در زمان پیش‌رندر اولیه سرور
-            }
+            catch { }
         }
 
-        /// <summary>
-        /// ToastNotification
-        /// </summary> !
-        // متغیرهای مشترک کنترل کامپوننت ToastNotification برای تمام صفحات
+        // متغیرهای مشترک کنترل کامپوننت نمایش اعلان‌های شیشه‌ای در تمام صفحات
         protected bool showToast = false;
         protected bool isToastError = false;
         protected string toastCategory = "General";
@@ -71,7 +138,7 @@ namespace sqlite_web.Components
         protected string? toastEventTime = null;
         protected Employee? toastTargetEmployee = null;
 
-        // صدور اعلان چندزبانه و افزودن آن به ابتدای صف نمایش حداکثر ۳ تایی (جدیدترین همیشه در بالا)
+        // صدور اعلان چندزبانه و افزودن آن به ابتدای صف نمایش حداکثر ۳ تایی
         protected void TriggerToast(
             string category,
             string subCategory,
@@ -82,7 +149,6 @@ namespace sqlite_web.Components
             string? eventDate = null,
             string? eventTime = null)
         {
-            // افزودن اعلان جدید به ابتدای لیست جهت نمایش در بالاترین نقطه صفحه
             ActiveToastList.Insert(0, new ToastItemModel
             {
                 Category = category,
@@ -97,7 +163,6 @@ namespace sqlite_web.Components
                 ShownAt = DateTime.Now
             });
 
-            // نگهداری حداکثر ۳ اعلان هم‌زمان روی صفحه و حذف قدیمی‌ترین اعلان از انتها
             if (ActiveToastList.Count > 3)
             {
                 ActiveToastList.RemoveAt(ActiveToastList.Count - 1);
@@ -132,12 +197,21 @@ namespace sqlite_web.Components
             public bool IsSavedToDb { get; set; } = false;
         }
 
-        // صف زنده اعلان‌های باز در صفحه (حداکثر ۳ عدد به ترتیب ورود)
+        // صف زنده اعلان‌های باز در صفحه
         protected List<ToastItemModel> ActiveToastList { get; set; } = new();
 
-        /// <summary> ^
-        /// ToastNotification
-        /// </summary>
-
+        // آزادسازی تایمر پایش نشست و شنوندگان رویداد هنگام خروج از کامپوننت
+        public virtual ValueTask DisposeAsync()
+        {
+            BaseNavManager.LocationChanged -= OnBaseLocationChanged;
+            BaseAdminState.OnChange -= OnBaseAdminStateChanged;
+            if (_sessionWatchCts != null)
+            {
+                _sessionWatchCts.Cancel();
+                _sessionWatchCts.Dispose();
+                _sessionWatchCts = null;
+            }
+            return ValueTask.CompletedTask;
+        }
     }
 }

@@ -42,6 +42,8 @@ namespace sqlite_web.Services
         public List<AdminUser> AdminList { get; set; } = new();
         public bool IsEditMode { get; set; } = false;
         public string FeedbackMessage { get; set; } = string.Empty;
+        // نگهداری نام مدیر تازه واردشده جهت نمایش اعلان شیشه‌ای خوش‌آمدگویی پس از ورود به پنل مدیریت
+        public string? PendingLoginWelcomeUsername { get; set; }
 
         // فیلدهای موقت بایند کادرهای ورودی فرم ثبت/ویرایش مدیر جدید
         public string FormAdminUsername { get; set; } = string.Empty;

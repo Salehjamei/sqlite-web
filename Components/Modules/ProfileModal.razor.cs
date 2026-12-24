@@ -14,7 +14,8 @@ using Microsoft.AspNetCore.Components.Forms;
 namespace sqlite_web.Components.Modules
 {
     // ماژول مستقل نمایش پروفایل شیشه‌ای مدیران و پرسنل همراه با ویرایش سریع و دسترسی مستقیم به صفحات کارمند
-    public partial class ProfileModal : ComponentBase
+    public partial class ProfileModal : AppBaseComponent
+
     {
         // تزریق سرویس وضعیت و امنیت مدیران
         [Inject] public AdminStateService AdminState { get; set; } = default!;
@@ -43,11 +44,6 @@ namespace sqlite_web.Components.Modules
 
         // نام کاربری ادمین هدف در صورت جستجو با نام کاربری
         [Parameter] public string? TargetUsername { get; set; }
-
-        // زبان فعال رابط کاربری و موتور تقویم پویا
-        [Parameter] public string CurrentLanguage { get; set; } = "fa";
-        [Parameter] public PCalendar CalendarManager { get; set; } = new();
-
         // رویداد اختیاری جهت باز کردن مستقیم کارنامه تفکیکی از صفحه والد
         [Parameter] public EventCallback<Employee> OnOpenReportCard { get; set; }
         // رویداد اطلاع‌رسانی به صفحه والد جهت تازه‌سازی فوری جدول پس از ویرایش پروفایل
@@ -72,25 +68,48 @@ namespace sqlite_web.Components.Modules
             EditPhone = LoadedEmployee.Phone ?? string.Empty;
             IsEditingBasicInfo = true;
         }
+     
+        //  اعلان شیشه‌ای استاندارد برنامه و ثبت رویداد ویرایش پروفایل در تاریخچه اعلانات سرور
+        protected void TriggerProfileToast(string subCategory, string messageKey, object[]? args = null, bool isError = false)
+        {
+            var now = DateTime.Now;
+            TriggerToast(
+                category: "AdminPanel",
+                subCategory: subCategory,
+                messageKey: messageKey,
+                args: args,
+                isError: isError,
+                targetEmp: LoadedEmployee,
+                eventDate: now.ToString("yyyy-MM-dd"),
+                eventTime: now.ToString("HH:mm:ss")
+            );
+        }
 
-        // ذخیره مشخصات هویتی جدید کارمند با کنترل طول و تکراری نبودن کد ملی
+
+        // ذخیره مشخصات هویتی جدید کارمند با کنترل اعتبار ورودی‌ها، تکراری نبودن کد ملی و ثبت اعلان در سرور
         protected async Task SaveBasicInfoAsync()
         {
+            // توقف عملیات در صورت بارگذاری نشدن پرونده کارمند هدف
             if (LoadedEmployee == null) return;
+
+            // پاکسازی پیام خطای قبلی پیش از آغاز اعتبارسنجی جدید
             BasicInfoEditError = string.Empty;
 
+            // بررسی خالی نبودن نام و عبور نکردن از سقف ۴۰ کاراکتر مجاز
             if (string.IsNullOrWhiteSpace(EditFullName) || EditFullName.Length > 40)
             {
                 BasicInfoEditError = CalendarManager.Translate("PCal_AdminPanel_ErrNameLength");
                 return;
             }
 
+            // بررسی طول مجاز کد ملی/پرسنلی بین ۱۰ تا ۲۰ رقم
             if (string.IsNullOrWhiteSpace(EditPersonnelCode) || EditPersonnelCode.Length < 10 || EditPersonnelCode.Length > 20)
             {
                 BasicInfoEditError = CalendarManager.Translate("PCal_AdminPanel_ErrCodeLength");
                 return;
             }
 
+            // استعلام غیرتکراری بودن کد ملی جدید در بانک اطلاعاتی با نادیده گرفتن رکورد همین کارمند
             if (await PersonnelSvc.IsPersonnelCodeDuplicateAsync(EditPersonnelCode, LoadedEmployee.Id))
             {
                 BasicInfoEditError = CalendarManager.Translate("PCal_AdminPanel_DuplicateCodeEdit");
@@ -99,6 +118,7 @@ namespace sqlite_web.Components.Modules
 
             try
             {
+                // فراخوانی سرویس ایزوله پرسنل جهت به‌روزرسانی مشخصات هویتی با بررسی مجوز ویرایش ادمین
                 var updated = await PersonnelSvc.SaveOrUpdateEmployeeAsync(
                     editingId: LoadedEmployee.Id,
                     fullName: EditFullName.Trim(),
@@ -113,24 +133,34 @@ namespace sqlite_web.Components.Modules
                     hireDate: LoadedEmployee.HireDate
                 );
 
+                // همگام‌سازی مدل نمایشی پروفایل، تازه‌سازی جدول والد و ثبت رویداد در تاریخچه اعلانات
                 if (updated.SavedEmployee != null)
                 {
                     LoadedEmployee.FullName = EditFullName.Trim();
                     LoadedEmployee.PersonnelCode = EditPersonnelCode.Trim();
                     LoadedEmployee.Phone = EditPhone?.Trim() ?? string.Empty;
+
+                    // اطلاع‌رسانی به وضعیت مرکزی برنامه و جدول پرسنل جهت نمایش آنی تغییرات
                     AdminState.RefreshUIState();
                     if (OnProfileUpdated.HasDelegate)
                         await OnProfileUpdated.InvokeAsync();
+
+                    // قالب‌بندی نام پرسنل و مدیر تغییر‌دهنده جهت نمایش و ذخیره در تاریخچه اعلانات
+                    string coloredEmp = $"<span style='color: #0d6efd; font-weight: 900;'>«{LoadedEmployee.FullName}»</span>";
+                    string coloredAdmin = $"<span style='color: #dc3545; font-weight: 900;'>«{AdminState.CurrentOnlineAdmin?.Username ?? "Admin"}»</span>";
+                    TriggerProfileToast("ProfileEditBasic", "PCal_Profile_EditBasicInfoLog", new object[] { coloredEmp, coloredAdmin });
                 }
 
-
+                // بستن کادر ویرایش مشخصات هویتی پس از ذخیره موفق
                 IsEditingBasicInfo = false;
             }
             catch (Exception ex)
             {
+                // ثبت خطای احتمالی زمان اجرا در سرویس لاگر مرکزی سرور
                 await ErrorLogger.LogBackendErrorAsync("ProfileModal.SaveBasicInfoAsync", ex, AdminState.CurrentOnlineAdmin?.Id, AdminState.adminUsername, LoadedEmployee, CurrentLanguage);
             }
         }
+
 
         // پرچم نمایش وضعیت در حال بارگذاری تصویر جدید پروفایل
         protected bool IsUploadingAvatar { get; set; } = false;
@@ -180,6 +210,9 @@ namespace sqlite_web.Components.Modules
                 {
                     LoadedEmployee.ImagePath = uploadResult.ImageUrl;
                     AdminState.RefreshUIState();
+                    string coloredEmp = $"<span style='color: #0d6efd; font-weight: 900;'>«{LoadedEmployee.FullName}»</span>";
+                    string coloredAdmin = $"<span style='color: #dc3545; font-weight: 900;'>«{AdminState.CurrentOnlineAdmin?.Username ?? "Admin"}»</span>";
+                    TriggerProfileToast("ProfileEditAvatar", "PCal_Profile_EditAvatarLog", new object[] { coloredEmp, coloredAdmin });
                     if (OnProfileUpdated.HasDelegate)
                         await OnProfileUpdated.InvokeAsync();
                 }
@@ -262,6 +295,10 @@ namespace sqlite_web.Components.Modules
                 {
                     LoadedEmployee = await PersonnelSvc.GetEmployeeByIdAsync(LoadedEmployee.Id);
                     AdminState.RefreshUIState();
+                    string newPath = LoadedEmployee != null ? PersonnelSvc.FormatEmployeeCategoryPath(LoadedEmployee) : "-";
+                    string coloredEmp = $"<span style='color: #0d6efd; font-weight: 900;'>«{LoadedEmployee?.FullName ?? "-"}»</span>";
+                    string coloredAdmin = $"<span style='color: #dc3545; font-weight: 900;'>«{AdminState.CurrentOnlineAdmin?.Username ?? "Admin"}»</span>";
+                    TriggerProfileToast("ProfileEditCategory", "PCal_Profile_EditCategoryLog", new object[] { coloredEmp, newPath, coloredAdmin });
                     if (OnProfileUpdated.HasDelegate)
                         await OnProfileUpdated.InvokeAsync();
                 }
@@ -313,6 +350,10 @@ namespace sqlite_web.Components.Modules
             LoadedEmployee.HireDate = selectedDate;
             IsEditingHireDate = false;
             AdminState.RefreshUIState();
+            string formattedHire = CalendarManager.GetDynamicFormattedDate(selectedDate);
+            string coloredEmp = $"<span style='color: #0d6efd; font-weight: 900;'>«{LoadedEmployee.FullName}»</span>";
+            string coloredAdmin = $"<span style='color: #dc3545; font-weight: 900;'>«{AdminState.CurrentOnlineAdmin?.Username ?? "Admin"}»</span>";
+            TriggerProfileToast("ProfileEditHireDate", "PCal_Profile_EditHireDateLog", new object[] { coloredEmp, formattedHire, coloredAdmin });
             if (OnProfileUpdated.HasDelegate)
                 await OnProfileUpdated.InvokeAsync();
 
@@ -366,12 +407,19 @@ namespace sqlite_web.Components.Modules
                 return;
             }
 
+            await LoadStoredLanguageAndCalendarAsync();
+            if (CalendarManager != null)
+            {
+                CalendarManager.CurrentLanguage = CurrentLanguage;
+            }
+
             string currentKey = $"{TargetType}_{TargetId}_{TargetUsername}";
             if (_lastLoadedKey == currentKey) return;
 
             _lastLoadedKey = currentKey;
             await LoadProfileDataAsync();
         }
+
 
         // واکشی ایزوله اطلاعات مدیر یا کارمند همراه با کنترل مجوز مشاهده و ثبت لاگ
         private async Task LoadProfileDataAsync()
@@ -560,6 +608,5 @@ namespace sqlite_web.Components.Modules
             _lastLoadedKey = string.Empty;
             await ShowChanged.InvokeAsync(false);
         }
-
     }
 }

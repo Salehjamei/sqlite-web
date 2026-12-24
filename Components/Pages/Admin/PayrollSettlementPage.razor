@@ -186,6 +186,7 @@ else
                                             <input type="text" class="form-control form-control-sm" @bind="ArchDayNoteInput" placeholder="..." />
                                         </div>
 
+
                                         <div class="col-auto d-flex gap-1">
                                             <button type="button" class="btn btn-sm btn-success fw-bold px-3" @onclick="SaveArchiveDayEditAsync">✓ @CalendarManager.Translate("SaveBtn")</button>
                                             <button type="button" class="btn btn-sm btn-secondary fw-bold px-2" @onclick="() => EditingArchiveDay = null">✕</button>
@@ -253,7 +254,7 @@ else
                                                 <td class="text-primary font-monospace fw-bold">@ad.RegularFormatted</td>
 
                                                 <td @onclick:stopPropagation>
-                                                                                                      @if (hasAnyOvertime)
+                                                    @if (hasAnyOvertime)
                                                     {
                                                         string rawText = $"{displayRawOver / 60:00}:{displayRawOver % 60:00}";
                                                         bool isFromManualDay = ad.StatusName == "ManualOverride" || !string.IsNullOrWhiteSpace(ad.RecordedByAdminInfo);

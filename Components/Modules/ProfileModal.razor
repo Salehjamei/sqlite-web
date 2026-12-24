@@ -1,6 +1,26 @@
 ﻿@namespace sqlite_web.Components.Modules
 @using sqlite_web.Components.Models
 @using sqlite_web.Components.Models.Admin
+@inherits sqlite_web.Components.AppBaseComponent
+
+@* کامپوننت نمایش اعلان شیشه‌ای و ذخیره‌سازی رویدادهای ویرایش پروفایل در سرور *@
+<ToastNotification @bind-Show="showToast"
+                   Items="@ActiveToastList"
+                   Category="@toastCategory"
+                   SubCategory="@toastSubCategory"
+                   MessageKey="@toastMessageKey"
+                   MessageArgs="@toastMessageArgs"
+                   Message="@toastMessage"
+                   EventDate="@toastEventDate"
+                   EventTime="@toastEventTime"
+                   IsError="@isToastError"
+                   AutoCloseMilliseconds="0"
+                   CurrentLanguage="@CurrentLanguage"
+                   CalendarManager="@CalendarManager"
+                   AdminId="@AdminState.CurrentOnlineAdmin?.Id"
+                   AdminUsername="@(AdminState.CurrentOnlineAdmin?.Username ?? "Admin")"
+                   TargetEmployee="@LoadedEmployee" />
+
 
 @* ماژول مستقل نمایش پروفایل شیشه‌ای (Glassmorphism) مدیران و پرسنل همراه با دسترسی سریع به صفحات کارمند *@
 @if (Show)
@@ -292,9 +312,10 @@
                                 @if (IsEditingHireDate)
                                 {
                                     int maxDays = CalendarManager.GetDaysInMonthDynamic(EditHireYear, EditHireMonth);
-                                    <div class="d-flex flex-column gap-1">
-                                        <div class="input-group input-group-sm gap-1" style="direction: ltr;">
-                                            <select class="form-select text-center fw-bold px-1"
+                                    <div class="d-flex flex-column gap-1.5">
+                                        <div class="d-flex align-items-center gap-1.5" style="direction: ltr;">
+                                            <select class="form-select form-select-sm fw-bold pm-glass-select"
+                                                    style="min-width: 76px;"
                                                     value="@EditHireYear"
                                                     @onchange='(e) => { EditHireYear = e.Value?.ToString() ?? EditHireYear; int mMax = CalendarManager.GetDaysInMonthDynamic(EditHireYear, EditHireMonth); if (int.TryParse(EditHireDay, out int dVal) && dVal > mMax) EditHireDay = mMax.ToString("D2"); }'>
                                                 @foreach (var y in CalendarManager.GetFormYears())
@@ -302,7 +323,8 @@
                                                     <option value="@y">@y</option>
                                                 }
                                             </select>
-                                            <select class="form-select text-center fw-bold px-1"
+                                            <select class="form-select form-select-sm fw-bold pm-glass-select"
+                                                    style="min-width: 88px;"
                                                     value="@EditHireMonth"
                                                     @onchange='(e) => { EditHireMonth = e.Value?.ToString() ?? EditHireMonth; int mMax = CalendarManager.GetDaysInMonthDynamic(EditHireYear, EditHireMonth); if (int.TryParse(EditHireDay, out int dVal) && dVal > mMax) EditHireDay = mMax.ToString("D2"); }'>
                                                 @foreach (var m in CalendarManager.GetFormMonths())
@@ -310,7 +332,9 @@
                                                     <option value="@m.Key">@m.Value</option>
                                                 }
                                             </select>
-                                            <select class="form-select text-center fw-bold px-1" @bind="EditHireDay">
+                                            <select class="form-select form-select-sm fw-bold pm-glass-select"
+                                                    style="min-width: 62px;"
+                                                    @bind="EditHireDay">
                                                 @for (int i = 1; i <= maxDays; i++)
                                                 {
                                                     var d = i.ToString("D2");
@@ -324,12 +348,13 @@
                                             <div class="text-danger small fw-bold" style="font-size: 10px;">@HireDateEditError</div>
                                         }
 
-                                        <div class="d-flex gap-1 mt-1 justify-content-end">
-                                            <button type="button" class="btn btn-xs btn-success fw-bold px-2 py-0" @onclick="SaveProfileHireDateAsync">✓</button>
-                                            <button type="button" class="btn btn-xs btn-secondary fw-bold px-2 py-0" @onclick="() => IsEditingHireDate = false">✕</button>
+                                        <div class="d-flex gap-1.5 mt-1 justify-content-end">
+                                            <button type="button" class="btn btn-xs btn-success fw-bold px-2.5 py-0.5 rounded-3" @onclick="SaveProfileHireDateAsync">✓</button>
+                                            <button type="button" class="btn btn-xs btn-secondary fw-bold px-2.5 py-0.5 rounded-3" @onclick="() => IsEditingHireDate = false">✕</button>
                                         </div>
                                     </div>
                                 }
+
                                 else
                                 {
                                     <div class="d-flex align-items-center gap-2">

@@ -515,7 +515,13 @@ namespace sqlite_web.Components.Models.Calendar
                 // کلیدهای دسترسی سریع در ماژول پروفایل شیشه‌ای
                 { "PCal_Profile_QuickLinksTitle", new Dictionary<string, string> { { "fa", "دسترسی مستقیم به صفحات پرونده:" }, { "en", "Quick Access to Employee Pages:" }, { "tr", "Personel Sayfalarına Hızlı Erişim:" }, { "ar", "الوصول السريع إلى صفحات الموظف:" } } },
                 { "PCal_Profile_OpenFinalArchiveBtn", new Dictionary<string, string> { { "fa", "ثبت نهایی کارکرد" }, { "en", "Finalize Timesheet" }, { "tr", "Kesin Puantaj" }, { "ar", "اعتماد الدوام النهائي" } } },
-                { "PCal_Profile_ActivityPlaceLabel", new Dictionary<string, string> { { "fa", "محل فعالیت / شغل:" }, { "en", "Workplace / Role:" }, { "tr", "Çalışma Yeri / Görev:" }, { "ar", "مكان العمل / الوظيفة:" } } },
+                { "PCal_Profile_ActivityPlaceLabel", new Dictionary<string, string> { { "fa", "محل فعالیت / شغل:" }, { "en", "Workplace / Role:" }, { "tr", "Çalışma Yeri / Görev:" }, { "ar", "مكان العمل / الوظيفة:" } } },                     
+                // کلیدهای اعلان‌های ویرایش پرونده پرسنل از داخل پنجره پروفایل
+                { "PCal_Profile_EditBasicInfoLog", new Dictionary<string, string> { { "fa", "مشخصات هویتی پرسنل {0} توسط {1} در پروفایل ویرایش شد." }, { "en", "Identity details of employee {0} were edited in profile by {1}." }, { "tr", "{0} personelinin kimlik bilgileri profil üzerinden {1} tarafından düzenlendi." }, { "ar", "تم تعديل البيانات الشخصية للموظف {0} في الملف الشخصي بواسطة {1}." } } },
+                { "PCal_Profile_EditAvatarLog", new Dictionary<string, string> { { "fa", "تصویر پروفایل پرسنل {0} توسط {1} تغییر یافت." }, { "en", "Profile photo of employee {0} was updated by {1}." }, { "tr", "{0} personelinin profil fotoğrafı {1} tarafından güncellendi." }, { "ar", "تم تحديث الصورة الشخصية للموظف {0} بواسطة {1}." } } },
+                { "PCal_Profile_EditCategoryLog", new Dictionary<string, string> { { "fa", "محل فعالیت / شغل پرسنل {0} ({1}) توسط {2} در پروفایل تغییر یافت." }, { "en", "Workplace / role of employee {0} ({1}) was updated in profile by {2}." }, { "tr", "{0} personelinin çalışma yeri / görevi ({1}) profil üzerinden {2} tarafından güncellendi." }, { "ar", "تم تغيير مكان عمل / وظيفة الموظف {0} ({1}) في الملف الشخصي بواسطة {2}." } } },
+                { "PCal_Profile_EditHireDateLog", new Dictionary<string, string> { { "fa", "تاریخ شروع همکاری پرسنل {0} به {1} توسط {2} در پروفایل تغییر یافت." }, { "en", "Hire date of employee {0} was changed to {1} in profile by {2}." }, { "tr", "{0} personelinin işe başlama tarihi profil üzerinden {2} tarafından {1} olarak değiştirildi." }, { "ar", "تم تغيير تاريخ بدء عمل الموظف {0} إلى {1} في الملف الشخصي بواسطة {2}." } } },
+
             };
 
             if (translations.ContainsKey(key) && translations[key].ContainsKey(CurrentLanguage))

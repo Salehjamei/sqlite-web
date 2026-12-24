@@ -1,19 +1,17 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.JSInterop;
 using sqlite_web.Services;
 using System.Threading.Tasks;
 
 namespace sqlite_web.Components.Pages
 {
-    // ارث بری از AppBaseComponent جهت لود خودکار زبان و دسترسی به لایه لوکال استوریج
+    // ارث‌بری از AppBaseComponent جهت بارگذاری خودکار زبان و دسترسی به حافظه مرورگر
     public partial class Login : AppBaseComponent
     {
-        [Inject]
-        private NavigationManager NavigationManager { get; set; } = default!;
-
-        // تزریق سرویس موقعیت مکانی جهت ثبت مختصات جغرافیایی ورود و تلاش‌های ناموفق در لاگ سیستم
-        [Inject]
-        private GeoLocationService GeoService { get; set; } = default!;
+        [Inject] private NavigationManager NavigationManager { get; set; } = default!;
+        [Inject] private GeoLocationService GeoService { get; set; } = default!;
+        [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
 
         [SupplyParameterFromForm]
         public string? Username { get; set; }
@@ -21,13 +19,14 @@ namespace sqlite_web.Components.Pages
         [SupplyParameterFromForm]
         public string? Password { get; set; }
 
+        // نگهداری نام فیلد دارای خطای اعتبارسنجی ("Username", "Password", "Both") جهت قرمز کردن کادر
+        protected string LoginErrorField { get; set; } = string.Empty;
+
         protected override async Task OnAfterRenderAsync(bool firstRender)
         {
             if (firstRender)
             {
-                // فراخوانی متد بارگذاری زبان و تنظیمات ذخیره شده سیستم از کلاس پایه
                 await LoadStoredLanguageAndCalendarAsync();
-
                 await AdminState.CheckAccessAndRedirectAsync();
 
                 if (AdminState.IsAuthorized)
@@ -39,9 +38,7 @@ namespace sqlite_web.Components.Pages
             }
         }
 
-        /// <summary>
-        /// متد مدیریت سوییچ آنلاین زبان جاری و ذخیره ماندگار در حافظه کلاینت پیش از لاگین ادمین
-        /// </summary>
+        // تغییر آنلاین زبان صفحه لاگین و ذخیره ماندگار در حافظه مرورگر
         protected async Task ChangeLoginLanguage(string lang)
         {
             CurrentLanguage = lang;
@@ -53,25 +50,44 @@ namespace sqlite_web.Components.Pages
             {
                 await LocalStorage.SetAsync("SystemLanguageSetting", lang);
             }
-            catch
-            {
-                // مهار خطای عدم دسترسی به حافظه مرورگر
-            }
+            catch { }
             await InvokeAsync(StateHasChanged);
         }
 
-        // بررسی فرم ورود، دریافت موقعیت مکانی و ثبت تمامی رویدادها (موفق، رمز اشتباه یا فیلد خالی) در سرور
+        // انتقال فوکوس خودکار و انتخاب متن داخل اینپوت خطادار در مرورگر
+        private async Task FocusLoginInputAsync(string elementId)
+        {
+            await InvokeAsync(StateHasChanged);
+            try
+            {
+                await JSRuntime.InvokeVoidAsync("eval", $"setTimeout(function() {{ var el = document.getElementById('{elementId}'); if(el) {{ el.focus(); el.select(); }} }}, 40);");
+            }
+            catch { }
+        }
+
+        // بررسی فرم ورود، قرمز کردن کادر خالی یا خطادار، فوکوس خودکار و ورود به پنل مدیریت
         private async Task HandleLogin()
         {
+            LoginErrorField = string.Empty;
+            AdminState.FeedbackMessage = string.Empty;
+
+            bool isUserEmpty = string.IsNullOrWhiteSpace(Username);
+            bool isPassEmpty = string.IsNullOrWhiteSpace(Password);
+
             // دریافت مختصات جغرافیایی دستگاه در لحظه تلاش برای ورود
             var locResult = await GeoService.GetCurrentDeviceLocationAsync();
             string? coords = locResult.Success ? locResult.FormattedCoordinates : null;
 
-            if (string.IsNullOrWhiteSpace(Username) || string.IsNullOrWhiteSpace(Password))
+            // بررسی خالی بودن نام کاربری یا رمز عبور
+            if (isUserEmpty || isPassEmpty)
             {
+                LoginErrorField = (isUserEmpty && isPassEmpty) ? "Both" : (isUserEmpty ? "Username" : "Password");
                 string requiredMsg = CalendarManager.Translate("PCal_Login_RequiredFields");
                 AdminState.FeedbackMessage = $"❌ {requiredMsg}";
                 await AdminState.LogEmptyLoginAttemptAsync(Username, coords);
+
+                string targetInputId = isUserEmpty ? "loginUsernameInput" : "loginPasswordInput";
+                await FocusLoginInputAsync(targetInputId);
                 return;
             }
 
@@ -79,8 +95,16 @@ namespace sqlite_web.Components.Pages
 
             if (loginResult)
             {
+                LoginErrorField = string.Empty;
+                AdminState.PendingLoginWelcomeUsername = Username!.Trim();
                 await AdminState.LoadWorkSettingsAsync();
                 NavigationManager.NavigateTo("/admin/panel", forceLoad: false);
+            }
+            else
+            {
+                // قرمز کردن کادرها و فوکوس خودکار روی رمز عبور در صورت اشتباه بودن اطلاعات ورود
+                LoginErrorField = "Both";
+                await FocusLoginInputAsync("loginPasswordInput");
             }
         }
     }

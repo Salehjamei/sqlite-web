@@ -319,6 +319,30 @@ namespace sqlite_web.Components.Pages
                 // همگام‌سازی تنظیمات زبان و نوع تقویم ذخیره‌شده در مرورگر
                 await SyncLanguageFromStorageAsync();
 
+                // نمایش کارت شیشه‌ای اعلان خوش‌آمدگویی در صورت انتقال تازه از صفحه لاگین
+                if (!string.IsNullOrWhiteSpace(AdminState.PendingLoginWelcomeUsername))
+                {
+                    string welcomeUser = AdminState.PendingLoginWelcomeUsername;
+                    AdminState.PendingLoginWelcomeUsername = null;
+
+                    string coloredAdmin = $"<span style='color: #0d6efd; font-weight: 900;'>«{welcomeUser}»</span>";
+                    TriggerToast(
+                        category: "Security",
+                        subCategory: "LoginSuccess",
+                        messageKey: "PCal_Login_SuccessFeedback",
+                        args: new object[] { coloredAdmin },
+                        isError: false
+                    );
+
+                    // جلوگیری از ثبت تکراری در دیتابیس چون لاگ ورود موفق قبلاً در AdminStateService ثبت شده است
+                    if (ActiveToastList.Any())
+                    {
+                        ActiveToastList[0].IsSavedToDb = true;
+                    }
+
+                    await InvokeAsync(StateHasChanged);
+                }
+
                 // بازیابی دسته اصلی انتخاب‌شده قبلی در فیلتر پنل پرسنل از حافظه مرورگر
                 try
                 {
@@ -336,6 +360,7 @@ namespace sqlite_web.Components.Pages
                 }
             }
         }
+
 
 
         // متد اختصاصی برای خواندن زبان از حافظه مرورگر و اعمال اجباری روی مترجم صفحه

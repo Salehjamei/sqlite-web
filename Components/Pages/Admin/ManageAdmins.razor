@@ -423,11 +423,11 @@
                    AdminUsername="@(AdminState.CurrentOnlineAdmin?.Username ?? "Admin")"
                    TargetEmployee="@toastTargetEmployee" />
 @* ماژول مستقل نمایش پروفایل جامع مدیران سیستم *@
+@* ماژول مستقل نمایش پروفایل جامع مدیران سیستم *@
 <ProfileModal @bind-Show="showAdminProfileModal"
               TargetType="Admin"
-              TargetId="@profileTargetAdminId"
-              CurrentLanguage="@CurrentLanguage"
-              CalendarManager="@CalendarManager" />
+              TargetId="@profileTargetAdminId" />
+
 
 @* DeleteModal ماژول حذف کردن *@
 <DeleteModal Show="@showDeleteModal"

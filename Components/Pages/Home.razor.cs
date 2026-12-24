@@ -176,13 +176,20 @@ namespace sqlite_web.Components.Pages
             if (activeRecord == null) return false;
             return activeRecord.EntrySource == "AdminFast" || activeRecord.EntrySource == "AdminManual";
         }
-        // باز کردن پنجره پروفایل و ثبت تردد برای کارمند انتخاب‌شده
-        private void OpenKioskEmployeeProfile(Employee emp)
+        // باز کردن پنجره پروفایل و ثبت تردد برای کارمند انتخاب‌شده پس از راستی‌آزمایی زنده نشست
+        private async Task OpenKioskEmployeeProfile(Employee emp)
         {
+            if (!await ValidateSessionAcrossTabsAsync())
+            {
+                CloseKioskEmployeeProfile();
+                return;
+            }
             if (!isAnyAdminLoggedIn || emp == null || emp.IsHiddenFromKiosk) return;
             selectedKioskEmployee = emp;
             showKioskProfileModal = true;
         }
+
+
 
         // بستن پنجره پروفایل کیوسک و پاکسازی انتخاب فعلی
         private void CloseKioskEmployeeProfile()
@@ -227,7 +234,13 @@ namespace sqlite_web.Components.Pages
 
         // ثبت ورود پرسنل در کیوسک با راستی‌آزمایی مجوز دستگاه، موقعیت مکانی و ثبت اعلان در سرور
         private async Task ClockIn(int employeeId)
-        {
+        {      
+            if (!await ValidateSessionAcrossTabsAsync())
+            {
+                CloseKioskEmployeeProfile();
+                return;
+            }
+
             // جلوگیری از ثبت در صورت غیرمجاز بودن نشست یا در حال پردازش بودن درخواست قبلی
             if (!isAnyAdminLoggedIn || isProcessingAttendance) return;
 
@@ -336,6 +349,13 @@ namespace sqlite_web.Components.Pages
         // ثبت خروج پرسنل در کیوسک با راستی‌آزمایی مجوز دستگاه، موقعیت مکانی و ثبت اعلان در سرور
         private async Task ClockOut(int attendanceId)
         {
+            // در ابتدای ClockIn و ClockOut:
+            if (!await ValidateSessionAcrossTabsAsync())
+            {
+                CloseKioskEmployeeProfile();
+                return;
+            }
+
             // جلوگیری از ثبت در صورت غیرمجاز بودن نشست یا در حال پردازش بودن درخواست قبلی
             if (!isAnyAdminLoggedIn || isProcessingAttendance) return;
 
