@@ -187,6 +187,7 @@ namespace sqlite_web.Components.Pages
             if (!isAnyAdminLoggedIn || emp == null || emp.IsHiddenFromKiosk) return;
             selectedKioskEmployee = emp;
             showKioskProfileModal = true;
+            isKioskTodayLogsExpanded = false;
         }
 
 
@@ -196,6 +197,7 @@ namespace sqlite_web.Components.Pages
         {
             showKioskProfileModal = false;
             selectedKioskEmployee = null;
+            isKioskTodayLogsExpanded = false;
         }
 
         // استخراج محل کار و واحد سازمانی کارمند از سطوح اول و دوم دسته‌بندی
@@ -451,6 +453,112 @@ namespace sqlite_web.Components.Pages
             {
                 isProcessingAttendance = false;
             }
+        }
+        // بررسی تعطیل بودن یک تاریخ مشخص بر اساس روزهای تعطیل هفته و روزهای تعطیل خاص تنظیمات
+        private bool IsDateHoliday(DateTime date)
+        {
+            var settings = AdminState.CurrentSettings;
+
+            var offDays = (settings?.OffDaysOfWeek ?? "Saturday,Sunday")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(d => d.Trim())
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            var specialHolidays = (settings?.SpecialHolidays ?? string.Empty)
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(d => d.Trim())
+                .ToHashSet();
+
+            return offDays.Contains(date.DayOfWeek.ToString()) ||
+                   specialHolidays.Contains(date.ToString("yyyy-MM-dd"));
+        }
+
+        // محاسبه تجمیعی و تفکیک‌شده کل کارکرد موظفی و اضافه‌کاری امروز (شامل ترددهای قبلی امروز + تردد باز فعلی)
+        private (int RegularMinutes, int OvertimeMinutes) GetLivePresenceBreakdown(int employeeId)
+        {
+            DateTime now = DateTime.Now;
+            DateTime today = now.Date;
+
+            var todayLogs = allAttendances
+                .Where(a => a.EmployeeId == employeeId
+                         && a.ClockInTime.HasValue
+                         && a.ClockInTime.Value.Date == today)
+                .OrderBy(a => a.ClockInTime)
+                .ToList();
+
+            if (!todayLogs.Any())
+                return (0, 0);
+
+            var settings = AdminState.CurrentSettings;
+            bool isOvertimeEnabled = settings?.EnableOvertimeCalculation ?? true;
+            bool isTodayHoliday = IsDateHoliday(today);
+
+            TimeSpan regStart = TimeSpan.TryParse(settings?.RegularStartTime ?? "07:00", out var s) ? s : TimeSpan.FromHours(7);
+            TimeSpan regEnd = TimeSpan.TryParse(settings?.RegularEndTime ?? "17:30", out var e) ? e : TimeSpan.FromHours(17).Add(TimeSpan.FromMinutes(30));
+
+            DateTime shiftStart = today.Add(regStart);
+            DateTime shiftEnd = today.Add(regEnd);
+
+            double totalRegularMins = 0;
+            double totalOvertimeMins = 0;
+
+            foreach (var log in todayLogs)
+            {
+                DateTime cIn = log.ClockInTime!.Value;
+                DateTime cOut = log.ClockOutTime ?? now;
+
+                if (cOut <= cIn)
+                    continue;
+
+                if (isTodayHoliday)
+                {
+                    if (isOvertimeEnabled)
+                        totalOvertimeMins += (cOut - cIn).TotalMinutes;
+                    continue;
+                }
+
+                if (isOvertimeEnabled && cIn < shiftStart)
+                {
+                    DateTime earlyEnd = cOut < shiftStart ? cOut : shiftStart;
+                    totalOvertimeMins += (earlyEnd - cIn).TotalMinutes;
+                }
+
+                DateTime effectiveStart = cIn > shiftStart ? cIn : shiftStart;
+                DateTime effectiveEnd = cOut < shiftEnd ? cOut : shiftEnd;
+                if (effectiveEnd > effectiveStart)
+                    totalRegularMins += (effectiveEnd - effectiveStart).TotalMinutes;
+
+                if (isOvertimeEnabled && cOut > shiftEnd)
+                {
+                    DateTime lateStart = cIn > shiftEnd ? cIn : shiftEnd;
+                    totalOvertimeMins += (cOut - lateStart).TotalMinutes;
+                }
+            }
+
+            int finalReg = totalRegularMins > 0 ? (int)Math.Floor(totalRegularMins) : 0;
+            int finalOver = totalOvertimeMins > 0 ? (int)Math.Floor(totalOvertimeMins) : 0;
+            return (finalReg, finalOver);
+        }
+
+        // کنترل وضعیت باز یا بسته بودن کشوی نمایش بیش از ۲ تردد امروز در پروفایل کیوسک
+        private bool isKioskTodayLogsExpanded = false;
+
+        // واکشی مرتب‌شده تمام رکوردهای ورود و خروج ثبت‌شده امروز برای کارمند انتخاب‌شده
+        private List<Attendance> GetTodayEmployeeLogs(int employeeId)
+        {
+            DateTime today = DateTime.Today;
+            return allAttendances
+                .Where(a => a.EmployeeId == employeeId
+                         && a.ClockInTime.HasValue
+                         && a.ClockInTime.Value.Date == today)
+                .OrderBy(a => a.ClockInTime)
+                .ToList();
+        }
+
+        // قالب‌بندی دقایق به رشته استاندارد ساعت و دقیقه
+        private string FormatMinutesToHHMM(int totalMinutes)
+        {
+            return $"{totalMinutes / 60:00}:{totalMinutes % 60:00}";
         }
     }
 }

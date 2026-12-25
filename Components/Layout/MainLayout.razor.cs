@@ -14,6 +14,8 @@ namespace sqlite_web.Components.Layout
         // 💾 تزریق سرویس حافظه محلی مرورگر در بالای کلاس لایوت برای لود زبان
         [Inject] public Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage.ProtectedLocalStorage LocalStorage { get; set; } = default!;
         [Inject] public Microsoft.Extensions.DependencyInjection.IServiceScopeFactory ScopeFactory { get; set; } = default!;
+        // نگهداری توکن لغو جهت کنترل چرخه حیات و توقف ایمن تایمر پایش نشست در لایه هدر
+        private System.Threading.CancellationTokenSource? _layoutTimerCts;
 
         // نگهداری آخرین نشانی ثبت‌شده جهت جلوگیری از ثبت لاگ تکراری برای یک صفحه
         private string _lastLoggedUri = string.Empty;
@@ -113,6 +115,31 @@ namespace sqlite_web.Components.Layout
                 // تازه‌سازی مجدد وضعیت دکمه‌های فعال هدر
                 UpdateActivePageIndicator(NavigationManager.Uri);
                 await InvokeAsync(StateHasChanged);
+
+                // راه‌اندازی تایمر پس‌زمینه جهت پایش دوره‌ای اصالت توکن و همگام‌سازی فوری هدر در تب‌های باز
+                _layoutTimerCts = new System.Threading.CancellationTokenSource();
+                var token = _layoutTimerCts.Token;
+
+                _ = Task.Run(async () =>
+                {
+                    // ایجاد تایمر ۳ ثانیه‌ای برای بررسی مستمر اعتبار نشست در پس‌زمینه
+                    using var timer = new System.Threading.PeriodicTimer(TimeSpan.FromSeconds(3));
+                    try
+                    {
+                        // اجرای حلقه پایش تا زمان بسته شدن تب یا لغو توکن
+                        while (!token.IsCancellationRequested && await timer.WaitForNextTickAsync(token))
+                        {
+                            // فراخوانی بررسی امنیت نشست و به‌روزرسانی رابط کاربری هدر روی ترد اصلی Blazor
+                            await InvokeAsync(async () =>
+                            {
+                                await AdminState.CheckAccessAndRedirectAsync();
+                                UpdateActivePageIndicator(NavigationManager.Uri);
+                                StateHasChanged();
+                            });
+                        }
+                    }
+                    catch { }
+                }, token);
             }
         }
 
@@ -251,6 +278,10 @@ namespace sqlite_web.Components.Layout
         {
             AdminState.OnChange -= OnAdminStateChanged;
             NavigationManager.LocationChanged -= OnLocationChanged;
+
+            // توقف و آزادسازی تایمر پایش نشست هنگام بسته شدن یا خروج از لایوت
+            _layoutTimerCts?.Cancel();
+            _layoutTimerCts?.Dispose();
         }
 
         // بستن هم‌زمان منوی کشویی موبایل و زیرمنوی سطوح دسترسی و بازرندر رابط کاربری

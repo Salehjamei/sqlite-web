@@ -522,6 +522,13 @@ namespace sqlite_web.Components.Models.Calendar
                 { "PCal_Profile_EditCategoryLog", new Dictionary<string, string> { { "fa", "محل فعالیت / شغل پرسنل {0} ({1}) توسط {2} در پروفایل تغییر یافت." }, { "en", "Workplace / role of employee {0} ({1}) was updated in profile by {2}." }, { "tr", "{0} personelinin çalışma yeri / görevi ({1}) profil üzerinden {2} tarafından güncellendi." }, { "ar", "تم تغيير مكان عمل / وظيفة الموظف {0} ({1}) في الملف الشخصي بواسطة {2}." } } },
                 { "PCal_Profile_EditHireDateLog", new Dictionary<string, string> { { "fa", "تاریخ شروع همکاری پرسنل {0} به {1} توسط {2} در پروفایل تغییر یافت." }, { "en", "Hire date of employee {0} was changed to {1} in profile by {2}." }, { "tr", "{0} personelinin işe başlama tarihi profil üzerinden {2} tarafından {1} olarak değiştirildi." }, { "ar", "تم تغيير تاريخ بدء عمل الموظف {0} إلى {1} في الملف الشخصي بواسطة {2}." } } },
 
+                { "PCal_Kiosk_ClockInTimeLabel", new Dictionary<string, string> { { "fa", "ساعت ورود:" }, { "en", "Clock-In Time:" }, { "tr", "Giriş Saati:" }, { "ar", "وقت الدخول:" } } },
+                { "PCal_Kiosk_ElapsedDurationLabel", new Dictionary<string, string> { { "fa", "مدت حضور تا این لحظه:" }, { "en", "Duration So Far:" }, { "tr", "Şu Ana Kadarki Süre:" }, { "ar", "مدة الحضور حتى الآن:" } } },
+                { "PCal_Kiosk_OvertimeSoFarLabel", new Dictionary<string, string> { { "fa", "اضافه‌کاری تا این لحظه:" }, { "en", "Overtime So Far:" }, { "tr", "Şu Ana Kadarki Fazla Mesai:" }, { "ar", "العمل الإضافي حتى الآن:" } } },
+                { "PCal_Kiosk_RegularSoFarLabel", new Dictionary<string, string> { { "fa", "کارکرد موظفی تا این لحظه:" }, { "en", "Regular Work So Far:" }, { "tr", "Şu Ana Kadarki Normal Mesai:" }, { "ar", "الدوام الرسمي حتى الآن:" } } },
+                { "PCal_Kiosk_TodayLogsLabel", new Dictionary<string, string> { { "fa", "ترددهای امروز:" }, { "en", "Today's Logs:" }, { "tr", "Bugünkü Geçişler:" }, { "ar", "حركات اليوم:" } } },
+                { "PCal_Kiosk_MoreTodayLogsBtn", new Dictionary<string, string> { { "fa", "{0} تردد دیگر امروز" }, { "en", "{0} more logs today" }, { "tr", "Bugün {0} geçiş daha" }, { "ar", "{0} حركات أخرى اليوم" } } },
+
             };
 
             if (translations.ContainsKey(key) && translations[key].ContainsKey(CurrentLanguage))

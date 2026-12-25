@@ -199,19 +199,28 @@
     border-radius: 19px;
     object-fit: cover;
 }
+/* کادر شیشه‌ای واحد برای ردیف‌های اطلاعات پروفایل کیوسک */
+.kiosk-glass-unified-card {
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.66);
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+    overflow: hidden;
+}
 
-/* ردیف‌های اطلاعاتی شیشه‌ای */
-.kiosk-glass-info-row {
+.kiosk-glass-unified-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 10px;
     padding: 10px 14px;
-    border-radius: 14px;
-    background: rgba(255, 255, 255, 0.62);
-    border: 1px solid rgba(255, 255, 255, 0.85);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
 }
+
+    .kiosk-glass-unified-row:last-child {
+        border-bottom: none;
+    }
+
 
 /* دکمه‌های عملیاتی شیشه‌ای */
 .kiosk-glass-action-btn {
@@ -232,3 +241,43 @@
     border: 1px solid rgba(0, 0, 0, 0.15) !important;
     color: #212529 !important;
 }
+/* چیپ شیشه‌ای نمایش هر نوبت ورود و خروج امروز */
+.kiosk-log-chip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 10px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.72);
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    font-family: monospace;
+    font-size: 12px;
+}
+
+.kiosk-log-chip-open {
+    background: rgba(25, 135, 84, 0.12);
+    border-color: rgba(25, 135, 84, 0.4);
+}
+
+/* کادر کشویی بازشونده برای ترددهای سوم به بعد */
+.kiosk-extra-logs-drawer {
+    padding: 6px;
+    border-radius: 10px;
+    background: rgba(248, 249, 250, 0.75);
+    border: 1px dashed rgba(108, 117, 125, 0.45);
+}
+
+/* دکمه باز و بسته کردن کشوی ترددهای بیشتر */
+.kiosk-expand-logs-btn {
+    width: 100%;
+    border-radius: 8px !important;
+    background: rgba(13, 110, 253, 0.1) !important;
+    border: 1px solid rgba(13, 110, 253, 0.25) !important;
+    color: #0d6efd !important;
+    font-size: 10.5px !important;
+    padding: 3px 8px !important;
+}
+
+    .kiosk-expand-logs-btn:hover {
+        background: rgba(13, 110, 253, 0.18) !important;
+    }

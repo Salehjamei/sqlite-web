@@ -208,11 +208,25 @@ namespace sqlite_web.Services
                     return;
                 }
 
-                // محافظت از مسیرهای مدیریتی در صورت نبود توکن معتبر
+                // اگر توکن در دیتابیس وجود نداشت یا در تب دیگری ابطال/منقضی شده بود: قفل فوری وضعیت در تمام صفحات
+                bool wasAuthorizedBefore = IsAuthorized;
+                if (!string.IsNullOrEmpty(savedToken))
+                {
+                    try { await _jsRuntime.InvokeVoidAsync("localStorage.removeItem", "admin_session_token"); } catch { }
+                }
+
+                Reset();
+                IsChecked = true;
+
+                if (wasAuthorizedBefore)
+                {
+                    NotifyStateChanged();
+                }
+
+                // محافظت از مسیرهای مدیریتی و هدایت فوری به صفحه ورود در صورت ابطال نشست
                 if (currentUri.Contains("/admin", StringComparison.OrdinalIgnoreCase))
                 {
-                    Reset();
-                    _navigationManager.NavigateTo("/login", forceLoad: false);
+                    _navigationManager.NavigateTo("/login", forceLoad: true);
                 }
             }
             catch (InvalidOperationException ex) when (ex.Message.Contains("statically rendered", StringComparison.OrdinalIgnoreCase)
@@ -236,6 +250,7 @@ namespace sqlite_web.Services
                 }
             }
         }
+
 
         // مقداردهی اولیه و ساخت مدیر ارشد سیستم در اولین اجرای پروژه
         public async Task InitializeDefaultSuperAdminAsync()

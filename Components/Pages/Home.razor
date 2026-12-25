@@ -215,28 +215,130 @@
                         </span>
                     </div>
 
-                    @* کارت‌های اطلاعاتی شیشه‌ای محل کار، شغل و تقویم امروز *@
-                    <div class="d-flex flex-column gap-2 mb-3">
-                        <div class="kiosk-glass-info-row">
+                    @* کادر شیشه‌ای واحد جهت نمایش یکپارچه مشخصات سازمانی، وضعیت تعطیلی و ریز ترددهای امروز کارمند *@
+                    <div class="kiosk-glass-unified-card mb-3">
+                        @* نمایش نام محل کار و واحد سازمانی استخراج‌شده از دسته‌بندی کارمند *@
+                        <div class="kiosk-glass-unified-row">
                             <span class="text-muted fw-bold small">🏢 @CalendarManager.Translate("PCal_Kiosk_WorkplaceLabel")</span>
                             <span class="fw-bold text-primary small">@GetEmployeeWorkplaceText(selectedKioskEmployee)</span>
                         </div>
 
-                        <div class="kiosk-glass-info-row">
+                        @* نمایش عنوان شغلی و سمت سازمانی کارمند *@
+                        <div class="kiosk-glass-unified-row">
                             <span class="text-muted fw-bold small">💼 @CalendarManager.Translate("PCal_Kiosk_JobTitleLabel")</span>
                             <span class="fw-bold text-dark small">@GetEmployeeJobTitleText(selectedKioskEmployee)</span>
                         </div>
 
-                        <div class="kiosk-glass-info-row">
+                        @* نمایش نام روز هفته، تاریخ جاری، نشان تعطیل (در صورت تعطیل بودن امروز) و برچسب تقویم فعال *@
+                        <div class="kiosk-glass-unified-row">
                             <span class="text-muted fw-bold small">📅 @CalendarManager.Translate("PCal_Kiosk_TodayDateLabel")</span>
                             <div class="d-flex flex-column align-items-end">
                                 <span class="fw-bold text-dark small">@CalendarManager.GetDynamicDayName(DateTime.Now) - @CalendarManager.GetDynamicFormattedDate(DateTime.Now)</span>
-                                <span class="badge bg-dark bg-opacity-75 text-warning mt-1" style="font-size: 10px;">
-                                    @GetActiveCalendarTypeLabel()
-                                </span>
+                                <div class="d-flex align-items-center gap-1 mt-1">
+                                    @if (IsDateHoliday(DateTime.Now))
+                                    {
+                                        <span class="badge bg-danger text-white" style="font-size: 10px;">
+                                            @CalendarManager.Translate("PCal_Monthly_StatusHoliday")
+                                        </span>
+                                    }
+                                    <span class="badge bg-dark bg-opacity-75 text-warning" style="font-size: 10px;">
+                                        @GetActiveCalendarTypeLabel()
+                                    </span>
+                                </div>
                             </div>
                         </div>
+
+                        @* واکشی و نمایش تمامی ترددهای امروز کارمند همراه با تفکیک کارکرد موظفی و اضافه‌کاری *@
+                        @{
+                            var todayLogs = GetTodayEmployeeLogs(selectedKioskEmployee.Id);
+                        }
+                        @if (todayLogs.Any())
+                        {
+                            var breakdown = GetLivePresenceBreakdown(selectedKioskEmployee.Id);
+                            var firstTwoLogs = todayLogs.Take(2).ToList();
+                            var extraLogs = todayLogs.Skip(2).ToList();
+
+                            @* ردیف فهرست ترددهای امروز (۲ مورد اول مستقیم و مابقی در کشوی بازشونده) *@
+                            <div class="kiosk-glass-unified-row flex-column align-items-stretch gap-1.5">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span class="text-muted fw-bold small">🕒 @CalendarManager.Translate("PCal_Kiosk_TodayLogsLabel")</span>
+                                    <span class="badge bg-dark bg-opacity-75 text-white font-monospace" style="font-size: 10px;">
+                                        @todayLogs.Count
+                                    </span>
+                                </div>
+
+                                <div class="d-flex flex-column gap-1 mt-1">
+                                    @foreach (var lg in firstTwoLogs)
+                                    {
+                                        bool isOpenLog = !lg.ClockOutTime.HasValue;
+                                        <div class="kiosk-log-chip @(isOpenLog ? "kiosk-log-chip-open" : "")" dir="ltr">
+                                            <span class="fw-bold text-success">@lg.ClockInTime!.Value.ToString("HH:mm")</span>
+                                            <span class="text-muted mx-1">→</span>
+                                            @if (isOpenLog)
+                                            {
+                                                <span class="badge bg-success" style="font-size: 9.5px;">@CalendarManager.Translate("PCal_AdminPanel_ActiveAttendance")</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="fw-bold text-danger">@lg.ClockOutTime!.Value.ToString("HH:mm")</span>
+                                            }
+                                        </div>
+                                    }
+
+                                    @if (extraLogs.Any())
+                                    {
+                                        @if (isKioskTodayLogsExpanded)
+                                        {
+                                            <div class="kiosk-extra-logs-drawer d-flex flex-column gap-1 mt-0.5">
+                                                @foreach (var lg in extraLogs)
+                                                {
+                                                    bool isOpenLog = !lg.ClockOutTime.HasValue;
+                                                    <div class="kiosk-log-chip @(isOpenLog ? "kiosk-log-chip-open" : "")" dir="ltr">
+                                                        <span class="fw-bold text-success">@lg.ClockInTime!.Value.ToString("HH:mm")</span>
+                                                        <span class="text-muted mx-1">→</span>
+                                                        @if (isOpenLog)
+                                                        {
+                                                            <span class="badge bg-success" style="font-size: 9.5px;">@CalendarManager.Translate("PCal_AdminPanel_ActiveAttendance")</span>
+                                                        }
+                                                        else
+                                                        {
+                                                            <span class="fw-bold text-danger">@lg.ClockOutTime!.Value.ToString("HH:mm")</span>
+                                                        }
+                                                    </div>
+                                                }
+                                            </div>
+                                        }
+
+                                        <button type="button"
+                                                class="btn btn-xs kiosk-expand-logs-btn fw-bold mt-1"
+                                                @onclick="() => isKioskTodayLogsExpanded = !isKioskTodayLogsExpanded">
+                                            @(isKioskTodayLogsExpanded ? "▲" : $"▾ {string.Format(CalendarManager.Translate("PCal_Kiosk_MoreTodayLogsBtn"), extraLogs.Count)}")
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+
+                            @* نمایش کارکرد موظفی خالص امروز (در روزهای تعطیل مقدار 00:00 نمایش داده می‌شود) *@
+                            <div class="kiosk-glass-unified-row">
+                                <span class="text-muted fw-bold small">⏱️ @CalendarManager.Translate("PCal_Kiosk_RegularSoFarLabel")</span>
+                                <span class="badge @(breakdown.RegularMinutes > 0 ? "bg-primary" : "bg-secondary") font-monospace px-2.5 py-1" style="font-size: 12px;" dir="ltr">
+                                    @FormatMinutesToHHMM(breakdown.RegularMinutes)
+                                </span>
+                            </div>
+
+                            @* نمایش اضافه‌کاری امروز با رنگ طلایی در صورت داشتن اضافه‌کاری یا حضور در روز تعطیل *@
+                            @if (breakdown.OvertimeMinutes > 0)
+                            {
+                                <div class="kiosk-glass-unified-row" style="background-color: rgba(255, 193, 7, 0.14);">
+                                    <span class="text-dark fw-bold small">⭐ @CalendarManager.Translate("PCal_Kiosk_OvertimeSoFarLabel")</span>
+                                    <span class="badge bg-warning text-dark font-monospace fw-bold px-2.5 py-1" style="font-size: 12px;" dir="ltr">
+                                        +@FormatMinutesToHHMM(breakdown.OvertimeMinutes)
+                                    </span>
+                                </div>
+                            }
+                        }
                     </div>
+
 
                     @* دکمه‌های شیشه‌ای ثبت ورود/خروج و بستن پنجره *@
                     <div class="d-flex gap-2 pt-1">
