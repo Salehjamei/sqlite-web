@@ -543,7 +543,7 @@ namespace sqlite_web.Components.Pages
         // کنترل وضعیت باز یا بسته بودن کشوی نمایش بیش از ۲ تردد امروز در پروفایل کیوسک
         private bool isKioskTodayLogsExpanded = false;
 
-        // واکشی مرتب‌شده تمام رکوردهای ورود و خروج ثبت‌شده امروز برای کارمند انتخاب‌شده
+        // واکشی نزولی ترددهای امروز جهت نمایش جدیدترین تردد در بالاترین ردیف
         private List<Attendance> GetTodayEmployeeLogs(int employeeId)
         {
             DateTime today = DateTime.Today;
@@ -551,7 +551,7 @@ namespace sqlite_web.Components.Pages
                 .Where(a => a.EmployeeId == employeeId
                          && a.ClockInTime.HasValue
                          && a.ClockInTime.Value.Date == today)
-                .OrderBy(a => a.ClockInTime)
+                .OrderByDescending(a => a.ClockInTime)
                 .ToList();
         }
 

@@ -241,17 +241,18 @@ body.theme-dark-mode button.border {
     border-radius: 6px;
 }
 
-    /* تعیین ضخامت ظریف و مدرن برای نوار اسکرول عمودی و افقی جدول */
+    /* تعیین ضخامت بسیار ظریف برای نوار اسکرول عمودی و افقی جدول */
     .admin-table-scroll-box::-webkit-scrollbar {
-        width: 6px;
-        height: 6px;
+        width: 3.5px !important;
+        height: 3.5px !important;
     }
 
-    /* رنگ و انحنای دستگیره اسکرول‌بار داخلی جدول */
+    /* رنگ نارنجی پررنگ و انحنای دستگیره اسکرول‌بار داخلی جدول */
     .admin-table-scroll-box::-webkit-scrollbar-thumb {
-        background: rgba(130, 140, 155, 0.55);
-        border-radius: 10px;
+        background: #ff6b00 !important;
+        border-radius: 10px !important;
     }
+
 
 /* تطبیق رنگ حاشیه کادر اسکرول جدول در حالت شب */
 body.theme-dark-mode .admin-table-scroll-box {
@@ -317,3 +318,24 @@ body.theme-dark-mode .glass-toast-close {
 body.theme-dark-mode .glass-toast-body {
     color: #f8f9fa !important;
 }
+/* فلش کشویی سفید و واضح برای سلکتورهای پروفایل در حالت شب */
+body.theme-dark-mode .pm-glass-select {
+    background-color: #21242d !important;
+    color: #ffffff !important;
+    color-scheme: dark !important;
+    border-color: #495057 !important;
+}
+/* تیره کردن منوی کشویی بومی تمام سلکتورها در حالت شب */
+body.theme-dark-mode select,
+body.theme-dark-mode .form-select,
+body.theme-dark-mode .pm-glass-select {
+    color-scheme: dark !important;
+    background-color: #21242d !important;
+    color: #ffffff !important;
+    border-color: #495057 !important;
+}
+
+    body.theme-dark-mode select option {
+        background-color: #181a20 !important;
+        color: #f8f9fa !important;
+    }

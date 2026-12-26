@@ -158,16 +158,17 @@
                                 }
                             </div>
 
-                            @* دکمه شیشه‌ای تغییر عکس بیرون از کادر تصویر *@
+                            @* دکمه شیشه‌ای تغییر عکس بیرون از کادر تصویر با آیکون داخلی *@
                             @if (canEditEmp)
                             {
                                 <label class="pm-glass-cam-btn @(IsUploadingAvatar ? "disabled opacity-50" : "")"
                                        style="cursor: @(IsUploadingAvatar ? "wait" : "pointer");"
                                        title="@CalendarManager.Translate("EmpLabelUpload")">
-                                    📷
+                                    <span style="font-size: 16px; font-weight: 900; color: #ff6b00; line-height: 1;">↻</span>
                                     <InputFile OnChange="HandleProfileAvatarUploadAsync" disabled="@IsUploadingAvatar" accept=".jpg,.jpeg,.png" style="display: none;" />
                                 </label>
                             }
+
                         </div>
 
                         @if (IsEditingBasicInfo)
@@ -199,10 +200,11 @@
                                     <div class="text-danger fw-bold small text-center" style="font-size: 10.5px;">@BasicInfoEditError</div>
                                 }
 
-                                <div class="d-flex justify-content-center gap-2 pt-1">
-                                    <button type="button" class="btn btn-xs btn-success fw-bold px-3 py-1 rounded-3" @onclick="SaveBasicInfoAsync">✓</button>
-                                    <button type="button" class="btn btn-xs btn-secondary fw-bold px-3 py-1 rounded-3" @onclick="() => IsEditingBasicInfo = false">✕</button>
+                                <div class="d-flex justify-content-center" style="gap: 6px; margin-top: 4px;">
+                                    <button type="button" class="btn btn-success pm-glass-mini-btn" @onclick="SaveBasicInfoAsync">✓</button>
+                                    <button type="button" class="btn btn-secondary pm-glass-mini-btn" @onclick="() => IsEditingBasicInfo = false">✕</button>
                                 </div>
+
                             </div>
                         }
 
@@ -212,7 +214,7 @@
                                 <h5 class="fw-bold text-dark m-0" style="font-size: 17px;">@LoadedEmployee.FullName</h5>
                                 @if (canEditEmp)
                                 {
-                                    <button type="button" class="btn btn-xs btn-outline-warning text-dark px-1.5 py-0" style="font-size: 10px;" @onclick="StartEditBasicInfo">✎</button>
+                                    <button type="button" class="btn btn-xs btn-outline-warning text-dark px-1.5 py-0" style="font-size: 10px;" @onclick="StartEditBasicInfo">✏️</button>
                                 }
                             </div>
                         }
@@ -246,8 +248,8 @@
                             <div class="fw-bold text-primary small">
                                 @if (IsEditingCategory)
                                 {
-                                    <div class="d-flex flex-column gap-1" style="min-width: 195px;">
-                                        <select class="form-select form-select-sm fw-bold" style="font-size: 10.5px;"
+                                    <div class="d-flex flex-column" style="min-width: 210px; gap: 6px;">
+                                        <select class="form-select form-select-sm fw-bold pm-glass-select"
                                                 value="@EditMainCatId"
                                                 @onchange='(e) => { EditMainCatId = int.TryParse(e.Value?.ToString(), out int id) ? id : 0; EditSub1CatId = 0; EditSub2CatId = 0; }'>
                                             <option value="0">-- @CalendarManager.Translate("PCal_Loc_MainCatLabel") --</option>
@@ -257,7 +259,7 @@
                                             }
                                         </select>
 
-                                        <select class="form-select form-select-sm fw-bold" style="font-size: 10.5px;"
+                                        <select class="form-select form-select-sm fw-bold pm-glass-select"
                                                 value="@EditSub1CatId"
                                                 disabled="@(EditMainCatId == 0)"
                                                 @onchange='(e) => { EditSub1CatId = int.TryParse(e.Value?.ToString(), out int id) ? id : 0; EditSub2CatId = 0; }'>
@@ -268,7 +270,7 @@
                                             }
                                         </select>
 
-                                        <select class="form-select form-select-sm fw-bold" style="font-size: 10.5px;"
+                                        <select class="form-select form-select-sm fw-bold pm-glass-select"
                                                 @bind="EditSub2CatId"
                                                 disabled="@(EditSub1CatId == 0)">
                                             <option value="0">-- @CalendarManager.Translate("PCal_Loc_Sub2CatLabel") --</option>
@@ -278,19 +280,20 @@
                                             }
                                         </select>
 
-                                        <div class="d-flex gap-1 mt-1 justify-content-end">
-                                            <button type="button" class="btn btn-xs btn-success fw-bold px-2 py-0" @onclick="SaveProfileCategoryAsync">✓</button>
-                                            <button type="button" class="btn btn-xs btn-secondary fw-bold px-2 py-0" @onclick="() => IsEditingCategory = false">✕</button>
+                                        <div class="d-flex justify-content-start" style="gap: 6px; margin-top: 2px;">
+                                            <button type="button" class="btn btn-success pm-glass-mini-btn" @onclick="SaveProfileCategoryAsync">✓</button>
+                                            <button type="button" class="btn btn-secondary pm-glass-mini-btn" @onclick="() => IsEditingCategory = false">✕</button>
                                         </div>
                                     </div>
                                 }
+
                                 else
                                 {
                                     <div class="d-flex align-items-center gap-2">
                                         <span>@PersonnelSvc.FormatEmployeeCategoryPath(LoadedEmployee)</span>
                                         @if (canEditEmp)
                                         {
-                                            <button type="button" class="btn btn-xs btn-outline-warning text-dark px-1.5 py-0" style="font-size: 10px;" @onclick="StartEditProfileCategoryAsync">✎</button>
+                                            <button type="button" class="btn btn-xs btn-outline-warning text-dark px-1.5 py-0" style="font-size: 10px;" @onclick="StartEditProfileCategoryAsync">✏️</button>
                                         }
                                     </div>
                                 }
@@ -348,10 +351,11 @@
                                             <div class="text-danger small fw-bold" style="font-size: 10px;">@HireDateEditError</div>
                                         }
 
-                                        <div class="d-flex gap-1.5 mt-1 justify-content-end">
-                                            <button type="button" class="btn btn-xs btn-success fw-bold px-2.5 py-0.5 rounded-3" @onclick="SaveProfileHireDateAsync">✓</button>
-                                            <button type="button" class="btn btn-xs btn-secondary fw-bold px-2.5 py-0.5 rounded-3" @onclick="() => IsEditingHireDate = false">✕</button>
+                                        <div class="d-flex justify-content-start" style="gap: 6px; margin-top: 2px;">
+                                            <button type="button" class="btn btn-success pm-glass-mini-btn" @onclick="SaveProfileHireDateAsync">✓</button>
+                                            <button type="button" class="btn btn-secondary pm-glass-mini-btn" @onclick="() => IsEditingHireDate = false">✕</button>
                                         </div>
+
                                     </div>
                                 }
 
@@ -366,7 +370,7 @@
 
                                         @if (canEditEmp)
                                         {
-                                            <button type="button" class="btn btn-xs btn-outline-warning text-dark px-1.5 py-0" style="font-size: 10px;" @onclick="StartEditProfileHireDate">✎</button>
+                                            <button type="button" class="btn btn-xs btn-outline-warning text-dark px-1.5 py-0" style="font-size: 10px;" @onclick="StartEditProfileHireDate">✏️</button>
                                         }
                                     </div>
                                 }

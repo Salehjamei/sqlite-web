@@ -55,19 +55,7 @@
         color: #fff;
         border-color: #dc3545;
     }
-/* قاب تصویر بزرگ‌تر پروفایل با هاله وضعیت */
-.pm-glass-avatar-frame {
-    width: 136px;
-    height: 136px;
-    padding: 4px;
-    border-radius: 22px;
-    background: rgba(255, 255, 255, 0.85);
-    border: 2px solid rgba(255, 255, 255, 0.95);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.14);
-}
+
 
 /* دکمه شیشه‌ای تغییر عکس بیرون از کادر تصویر */
 .pm-glass-cam-btn {
@@ -96,15 +84,15 @@
     }
 
 
-    .pm-glass-avatar-frame.ring-success {
-        border-color: rgba(25, 135, 84, 0.65);
-        box-shadow: 0 8px 22px rgba(25, 135, 84, 0.22);
-    }
+.pm-glass-avatar-frame.ring-success {
+    border-color: rgba(25, 135, 84, 0.65);
+    box-shadow: 0 8px 22px rgba(25, 135, 84, 0.22);
+}
 
-    .pm-glass-avatar-frame.ring-danger {
-        border-color: rgba(220, 53, 69, 0.6);
-        box-shadow: 0 8px 22px rgba(220, 53, 69, 0.2);
-    }
+.pm-glass-avatar-frame.ring-danger {
+    border-color: rgba(220, 53, 69, 0.6);
+    box-shadow: 0 8px 22px rgba(220, 53, 69, 0.2);
+}
 
 .pm-glass-avatar-img {
     width: 100%;
@@ -113,18 +101,33 @@
     object-fit: cover;
 }
 
-/* کارت‌های ردیفی اطلاعات پروفایل */
+/* قاب تصویر پروفایل با ابعاد متعادل و هاله وضعیت */
+.pm-glass-avatar-frame {
+    width: 110px;
+    height: 110px;
+    padding: 4px;
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.85);
+    border: 2px solid rgba(255, 255, 255, 0.95);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.14);
+}
+
+/* کارت‌های ردیفی اطلاعات پروفایل با ارتفاع بهینه */
 .pm-glass-info-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 10px;
-    padding: 9px 13px;
-    border-radius: 13px;
+    padding: 7px 12px;
+    border-radius: 12px;
     background: rgba(255, 255, 255, 0.64);
     border: 1px solid rgba(255, 255, 255, 0.88);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
 }
+
 
 /* باکس‌های داخلی مجوزها و دکمه‌های ناوبری */
 .pm-glass-section {
@@ -164,5 +167,42 @@
         background: #ffffff !important;
         border-color: #0d6efd !important;
         box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.16) !important;
+        outline: none !important;
+    }
+
+/* دکمه‌های یک‌اندازه و هم‌تراز تایید و لغو در تمام بخش‌های ویرایش پروفایل */
+.pm-glass-mini-btn {
+    width: 30px !important;
+    height: 24px !important;
+    padding: 0 !important;
+    font-size: 11.5px !important;
+    font-weight: bold !important;
+    border-radius: 7px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    line-height: 1 !important;
+}
+/* استایل خوانا و شیشه‌ای سلکتورهای تاریخ و دسته‌بندی همراه با فلش کشویی داخلی CSS خالص */
+.pm-glass-select {
+    border-radius: 10px !important;
+    background-color: rgba(255, 255, 255, 0.92) !important;
+    border: 1px solid rgba(13, 110, 253, 0.35) !important;
+    font-size: 11.5px !important;
+    padding: 5px 10px 5px 26px !important;
+    color: #212529 !important;
+    cursor: pointer !important;
+    appearance: none !important;
+    -webkit-appearance: none !important;
+    background-image: linear-gradient(45deg, transparent 50%, #ff6b00 50%), linear-gradient(135deg, #ff6b00 50%, transparent 50%) !important;
+    background-position: left 13px center, left 8px center !important;
+    background-size: 5px 5px, 5px 5px !important;
+    background-repeat: no-repeat !important;
+}
+
+    .pm-glass-select:focus {
+        background-color: #ffffff !important;
+        border-color: #0d6efd !important;
+        box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.18) !important;
         outline: none !important;
     }
