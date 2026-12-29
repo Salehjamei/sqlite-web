@@ -398,6 +398,42 @@ namespace sqlite_web.Components.Pages.Admin
 
             showLogMapModal = true;
         }
+        // تغییر سال فیلتر تاریخ و تنظیم پیش‌فرض ماه و روز در صورت انتخاب سال
+        protected void OnFilterYearChanged(ChangeEventArgs e)
+        {
+            FilterYear = e.Value?.ToString() ?? string.Empty;
+            if (string.IsNullOrEmpty(FilterYear))
+            {
+                FilterMonth = string.Empty;
+                FilterDay = string.Empty;
+            }
+            else if (CalendarManager != null && !string.IsNullOrEmpty(FilterMonth) && !string.IsNullOrEmpty(FilterDay))
+            {
+                int maxDays = CalendarManager.GetDaysInMonthDynamic(FilterYear, FilterMonth);
+                if (int.TryParse(FilterDay, out int dVal) && dVal > maxDays)
+                    FilterDay = maxDays.ToString("D2");
+            }
+            UnreadCurrentPage = 1;
+            ReadCurrentPage = 1;
+        }
+
+        // تغییر ماه فیلتر تاریخ و تطبیق سقف روزهای همان ماه
+        protected void OnFilterMonthChanged(ChangeEventArgs e)
+        {
+            FilterMonth = e.Value?.ToString() ?? string.Empty;
+            if (string.IsNullOrEmpty(FilterMonth))
+            {
+                FilterDay = string.Empty;
+            }
+            else if (CalendarManager != null && !string.IsNullOrEmpty(FilterYear) && !string.IsNullOrEmpty(FilterDay))
+            {
+                int maxDays = CalendarManager.GetDaysInMonthDynamic(FilterYear, FilterMonth);
+                if (int.TryParse(FilterDay, out int dVal) && dVal > maxDays)
+                    FilterDay = maxDays.ToString("D2");
+            }
+            UnreadCurrentPage = 1;
+            ReadCurrentPage = 1;
+        }
 
     }
 }

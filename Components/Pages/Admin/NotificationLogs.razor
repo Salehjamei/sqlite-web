@@ -106,7 +106,73 @@
                             <span class="input-group-text px-1" style="height: 29px;">-</span>
                             <input type="text" class="form-control text-center font-monospace px-1" placeholder="23:59" maxlength="5" @bind="FilterTimeTo" style="font-size: 10px; height: 29px;" />
                         </div>
+                    </div         
+                    @* فیلتر تاریخ ثبت اعلان متصل به تقویم پویا (شمسی، قمری یا میلادی) *@
+                    <div class="col-lg-3 col-md-7 col-8">
+                        <label class="form-label text-muted small fw-bold mb-0" style="font-size: 10px;">@CalendarManager.Translate("PCal_Notif_FilterDate"):</label>
+                        @{
+                            int maxFilterDays = (!string.IsNullOrEmpty(FilterYear) && !string.IsNullOrEmpty(FilterMonth) && CalendarManager != null)
+                                ? CalendarManager.GetDaysInMonthDynamic(FilterYear, FilterMonth)
+                                : 31;
+                        }
+                        <div class="d-flex align-items-center gap-1" style="direction: ltr;">
+                            <select class="form-select form-select-sm text-center fw-bold px-1"
+                                    value="@FilterYear"
+                                    @onchange="OnFilterYearChanged"
+                                    style="font-size: 10.5px; height: 29px;">
+                                <option value="">----</option>
+                                @if (CalendarManager != null)
+                                {
+                                    @foreach (var y in CalendarManager.GetFormYears())
+                                    {
+                                        <option value="@y">@y</option>
+                                    }
+                                }
+                            </select>
+
+                            <select class="form-select form-select-sm text-center fw-bold px-1"
+                                    value="@FilterMonth"
+                                    disabled="@string.IsNullOrEmpty(FilterYear)"
+                                    @onchange="OnFilterMonthChanged"
+                                    style="font-size: 10.5px; height: 29px;">
+                                <option value="">--</option>
+                                @if (CalendarManager != null)
+                                {
+                                    @foreach (var m in CalendarManager.GetFormMonths())
+                                    {
+                                        <option value="@m.Key">@m.Value</option>
+                                    }
+                                }
+                            </select>
+
+                            <select class="form-select form-select-sm text-center fw-bold px-1"
+                                    value="@FilterDay"
+                                    disabled="@(string.IsNullOrEmpty(FilterYear) || string.IsNullOrEmpty(FilterMonth))"
+                                    @onchange='(e) => { FilterDay = e.Value?.ToString() ?? string.Empty; UnreadCurrentPage = 1; ReadCurrentPage = 1; }'
+                                    style="font-size: 10.5px; height: 29px;">
+                                <option value="">--</option>
+                                @for (int i = 1; i <= maxFilterDays; i++)
+                                {
+                                    var d = i.ToString("D2");
+                                    string dName = (!string.IsNullOrEmpty(FilterYear) && !string.IsNullOrEmpty(FilterMonth) && CalendarManager != null)
+                                        ? CalendarManager.GetDayNameForMonthDay(FilterYear, FilterMonth, i)
+                                        : "";
+                                    <option value="@d">@(string.IsNullOrEmpty(dName) ? d : $"{d} ({dName})")</option>
+                                }
+                            </select>
+                        </div>
                     </div>
+
+                    @* فیلتر بازه ساعتی ثبت اعلان *@
+                    <div class="col-lg-2 col-md-5 col-4">
+                        <label class="form-label text-muted small fw-bold mb-0" style="font-size: 10px;">@CalendarManager.Translate("PCal_Notif_FilterTimeRange"):</label>
+                        <div class="input-group input-group-sm" style="direction: ltr;">
+                            <input type="text" class="form-control text-center font-monospace px-1" placeholder="00:00" maxlength="5" @bind="FilterTimeFrom" style="font-size: 10px; height: 29px;" />
+                            <span class="input-group-text px-1" style="height: 29px;">-</span>
+                            <input type="text" class="form-control text-center font-monospace px-1" placeholder="23:59" maxlength="5" @bind="FilterTimeTo" style="font-size: 10px; height: 29px;" />
+                        </div>
+                    </div>
+
                 </div>
             </div>
         </div>
@@ -163,9 +229,9 @@
                                 bool isSeenNow = SeenInCurrentSessionIds.Contains(log.Id);
 
                                 @* ردیف اعلان همراه با کلاس سنسور اسکرول و کمرنگ شدن پس از دیده شدن *@
-                                <tr class="@(!isSeenNow ? "unread-log-observer" : "")"
+                                                               <tr class="@(!isSeenNow ? "unread-log-observer" : "")"
                                     data-log-id="@log.Id"
-                                    style="transition: opacity 0.4s ease; opacity: @(isSeenNow ? "0.58" : "1"); background-color: @(isErr ? "rgba(255, 240, 243, 0.7)" : (isInfo ? "rgba(240, 248, 255, 0.7)" : "#ffffff"));">
+                                    style="background-color: @(isErr ? "rgba(255, 240, 243, 0.7)" : (isInfo ? "rgba(240, 248, 255, 0.7)" : "#ffffff"));">
                                     @* ستون دسته‌بندی اصلی و فرعی *@
                                     <td>
                                         <span class="badge bg-dark d-block mb-1" style="font-size: 10px;">@log.Category</span>
@@ -277,7 +343,7 @@
 
         @* جدول نمایش ردیف‌های اعلان خوانده‌شده *@
         <div class="table-responsive">
-            <table class="table table-bordered table-hover text-center align-middle m-0 table-sm" style="background-color: #ffffff; font-size: 12px; opacity: 0.78;">
+            <table class="table table-bordered table-hover text-center align-middle m-0 table-sm" style="background-color: #ffffff; font-size: 12px;">
                 <thead class="table-secondary">
                     <tr>
                         <th style="width: 135px;">Category / Sub</th>

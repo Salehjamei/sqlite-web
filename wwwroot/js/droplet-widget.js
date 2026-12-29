@@ -1,8 +1,35 @@
 ﻿window.initDropletPhysics = function (dotNetHelper) {
     const dock = document.getElementById('dropletDockEl');
     const tab = document.getElementById('dropletTabEl');
-    if (!dock || !tab || tab.dataset.bound === '1') return;
+    if (!dock || !tab) return;
+
+    // تنظیم پویای مختصات قطره نسبت به لبه داخلی اسکرول‌بار در هر سمت و با هر زبانی
+    function syncDockEdgeWithScrollbar() {
+        const clientW = document.documentElement.clientWidth;
+        const innerW = window.innerWidth;
+        const scrollbarWidth = Math.max(0, innerW - clientW);
+
+        // تشخیص اینکه اسکرول‌بار مرورگر در سمت چپ قرار دارد یا راست
+        const htmlDir = (document.documentElement.getAttribute('dir') || document.body.getAttribute('dir') || getComputedStyle(document.documentElement).direction || 'ltr').toLowerCase();
+        const isScrollbarOnLeft = scrollbarWidth > 0 && htmlDir === 'rtl' && document.documentElement.getBoundingClientRect().left >= scrollbarWidth - 1;
+
+        const leftMargin = (isScrollbarOnLeft ? scrollbarWidth : 0) + 4;
+        const rightEdgeX = clientW + (isScrollbarOnLeft ? scrollbarWidth : 0) - 40;
+
+        const isRight = dock.classList.contains('pos-top-right') || dock.classList.contains('pos-bottom-right');
+        dock.style.left = (isRight ? Math.max(4, rightEdgeX) : leftMargin) + 'px';
+    }
+
+    syncDockEdgeWithScrollbar();
+
+    if (tab.dataset.bound === '1') return;
     tab.dataset.bound = '1';
+
+    // پایش مداوم تغییر ارتفاع محتوا، ظهور/حذف اسکرول‌بار و تغییر جهت صفحه
+    window.addEventListener('resize', syncDockEdgeWithScrollbar);
+    const resizeObs = new ResizeObserver(() => syncDockEdgeWithScrollbar());
+    resizeObs.observe(document.documentElement);
+    resizeObs.observe(document.body);
 
     let startX = 0, startY = 0, dx = 0, dy = 0, isDragging = false, moved = false;
     let pendingImpactDir = null;

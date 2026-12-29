@@ -12,7 +12,7 @@
 
     .droplet-dock.pos-top-right {
         top: 3.65rem;
-        left: calc(100vw - 40px);
+        left: calc(100% - 40px);
     }
 
     .droplet-dock.pos-top-left {
@@ -22,7 +22,7 @@
 
     .droplet-dock.pos-bottom-right {
         top: calc(100vh - 46px);
-        left: calc(100vw - 40px);
+        left: calc(100% - 40px);
     }
 
     .droplet-dock.pos-bottom-left {

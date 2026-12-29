@@ -1,0 +1,240 @@
+﻿@namespace sqlite_web.Components.Modules
+@using sqlite_web.Components.Models
+@inherits sqlite_web.Components.AppBaseComponent
+
+@* کامپوننت نمایش اعلان‌های شیشه‌ای برای عملیات افزودن، ویرایش و حذف درون درختواره *@
+<ToastNotification @bind-Show="showToast"
+                   Items="@ActiveToastList"
+                   Category="@toastCategory"
+                   SubCategory="@toastSubCategory"
+                   MessageKey="@toastMessageKey"
+                   MessageArgs="@toastMessageArgs"
+                   Message="@toastMessage"
+                   EventDate="@toastEventDate"
+                   EventTime="@toastEventTime"
+                   IsError="@isToastError"
+                   AutoCloseMilliseconds="0"
+                   CurrentLanguage="@CurrentLanguage"
+                   CalendarManager="@CalendarManager"
+                   AdminId="@AdminState.CurrentOnlineAdmin?.Id"
+                   AdminUsername="@(AdminState.CurrentOnlineAdmin?.Username ?? "Admin")" />
+
+@if (Show)
+{
+    bool isRtl = CurrentLanguage == "fa" || CurrentLanguage == "ar";
+    var visibleIds = VisibleSearchCategoryIds;
+    var mainCats = PersonnelSvc.GetMainCategories(Categories).Where(c => visibleIds.Contains(c.Id)).ToList();
+    var activePath = ActivePathIds;
+    int activeRootId = ActiveRootId;
+
+    <div class="ctm-glass-backdrop" @onmousedown="CloseModalAsync">
+        <div class="modal-animation-fade ctm-glass-box w-100"
+             style="direction: @(isRtl ? "rtl" : "ltr"); text-align: @(isRtl ? "right" : "left");"
+             @onclick:stopPropagation
+             @onmousedown:stopPropagation>
+
+            @* نوار بالای شیشه‌ای مودال درختواره *@
+            <div class="ctm-glass-header d-flex justify-content-between align-items-center px-3 py-2.5">
+                <h6 class="m-0 fw-bold text-dark" style="font-size: 13.5px;">
+                    🌳 @CalendarManager.Translate("PCal_Loc_TreeModalTitle")
+                </h6>
+                <button type="button" class="ctm-glass-close-btn" @onclick="CloseModalAsync">✕</button>
+            </div>
+
+            <div class="p-3">
+                @* نوار ابزار بالایی: افزودن دسته جدید، مسیر انتخاب‌شده و جستجوی زنده درختی *@
+                <div class="ctm-glass-toolbar p-2.5 mb-3 d-flex flex-column gap-2">
+                    @if (CanManage)
+                    {
+                        @* ردیف اول: افزودن دسته اصلی جدید در بالاترین نقطه مودال *@
+                        <div class="d-flex align-items-center gap-1.5">
+                            <input type="text"
+                                   class="form-control form-control-sm fw-bold ctm-glass-input"
+                                   @bind="NewRootCategoryTitle"
+                                   placeholder="1️⃣ @CalendarManager.Translate("PCal_Loc_MainCatLabel")..." />
+                            <button type="button"
+                                    class="btn btn-sm btn-primary fw-bold px-2.5"
+                                    style="height: 29px;"
+                                    @onclick="AddRootCategoryInTreeAsync">
+                                +
+                            </button>
+                        </div>
+                    }
+
+                    @* ردیف دوم: نمایش مسیر انتخاب‌شده و افزودن زیرمجموعه مستقیم برای دسته فعال *@
+                    @if (ActiveCategory != null)
+                    {
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-1.5 border-top border-white">
+                            <div class="small fw-bold text-dark">
+                                <span class="text-muted">@CalendarManager.Translate("PCal_Loc_ActivePathLabel")</span>
+                                <span class="badge bg-warning text-dark ms-1 px-2.5 py-1" style="font-size: 11px;">
+                                    @ActiveCategory.Title
+                                </span>
+                            </div>
+
+                            @if (CanManage && ActiveCategory.Level < 3)
+                            {
+                                <div class="d-flex align-items-center gap-1.5 flex-grow-1" style="max-width: 340px;">
+                                    <input type="text"
+                                           class="form-control form-control-sm fw-bold ctm-glass-input"
+                                           @bind="NewChildCategoryTitle"
+                                           placeholder="@CalendarManager.Translate("PCal_Loc_AddChildHerePlaceholder")" />
+                                    <button type="button"
+                                            class="btn btn-sm btn-success fw-bold px-2.5"
+                                            style="height: 29px;"
+                                            @onclick="AddChildUnderActiveAsync">
+                                        +
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    @* ردیف سوم: کادر جستجوی زنده در درختواره همراه با نمایش والد و فرزندان *@
+                    <div class="d-flex align-items-center gap-1.5 pt-1.5 border-top border-white">
+                        <input type="text"
+                               class="form-control form-control-sm fw-bold ctm-glass-input"
+                               value="@TreeSearchQuery"
+                               @oninput="OnTreeSearchInput"
+                               placeholder="🔍 @CalendarManager.Translate("PCal_Loc_CatPlaceholder")" />
+                        @if (!string.IsNullOrEmpty(TreeSearchQuery))
+                        {
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-danger fw-bold px-2"
+                                    style="height: 29px;"
+                                    @onclick='() => TreeSearchQuery = string.Empty'>
+                                ✕
+                            </button>
+                        }
+                    </div>
+                </div>
+
+                @* نمایش تصویری درخت سه‌سطحی با چشمک‌زن روی گره انتخابی و مسیر روشن به سمت ریشه *@
+                <div class="ctm-tree-canvas">
+                    @foreach (var root in mainCats)
+                    {
+                        bool isRootSelected = root.Id == ActiveCategoryId;
+                        bool isRootInPath = activePath.Contains(root.Id);
+                        bool isBranchDimmed = ActiveCategory != null && root.Id != activeRootId;
+                        var sub1List = PersonnelSvc.GetSub1Categories(Categories, root.Id).Where(c => visibleIds.Contains(c.Id)).ToList();
+
+                        <div class="ctm-branch-card @(isBranchDimmed ? "ctm-dimmed" : "ctm-active-branch") mb-3">
+                            @* گره سطح ۱: دسته اصلی *@
+                            <div class="ctm-node ctm-node-level1 @(isRootSelected ? "ctm-node-pulse" : (isRootInPath ? "ctm-node-path" : ""))"
+                                 @onclick="() => SelectTreeNode(root.Id)">
+
+                                <div class="d-flex align-items-center gap-2 flex-grow-1" @onclick:stopPropagation="@(EditingCategoryId == root.Id)">
+                                    <span class="badge bg-primary">1</span>
+                                    @if (EditingCategoryId == root.Id)
+                                    {
+                                        <input type="text" class="form-control form-control-sm fw-bold ctm-glass-input" style="max-width: 190px;" @bind="EditingCategoryTitle" />
+                                        <button type="button" class="btn btn-success ctm-mini-btn" @onclick="() => SaveEditNodeAsync(root.Id)">✓</button>
+                                        <button type="button" class="btn btn-secondary ctm-mini-btn" @onclick="() => EditingCategoryId = null">✕</button>
+                                    }
+                                    else
+                                    {
+                                        <span class="fw-bold text-dark" style="font-size: 13px;">@root.Title</span>
+                                    }
+                                </div>
+
+                                @if (CanManage && EditingCategoryId != root.Id)
+                                {
+                                    <div class="d-flex align-items-center" style="gap: 5px;" @onclick:stopPropagation>
+                                        <button type="button" class="btn btn-outline-warning text-dark ctm-mini-btn" @onclick="() => StartEditNode(root)">✏️</button>
+                                        <button type="button" class="btn btn-outline-danger ctm-mini-btn" @onclick="() => DeleteNodeAsync(root)">🗑️</button>
+                                    </div>
+                                }
+                            </div>
+
+                            @* شاخه‌های سطح ۲: دسته‌های دوم زیرمجموعه این دسته اصلی *@
+                            @if (sub1List.Any())
+                            {
+                                <div class="ctm-children-group">
+                                    @foreach (var sub1 in sub1List)
+                                    {
+                                        bool isSub1Selected = sub1.Id == ActiveCategoryId;
+                                        bool isSub1InPath = activePath.Contains(sub1.Id);
+                                        bool isSub1Dimmed = ActiveCategory != null && ActiveCategory.Level >= 2 && !isSub1InPath && sub1.ParentId == activeRootId;
+                                        var sub2List = PersonnelSvc.GetSub2Categories(Categories, sub1.Id).Where(c => visibleIds.Contains(c.Id)).ToList();
+
+                                        <div class="ctm-sub1-wrapper @(isSub1Dimmed ? "ctm-dimmed" : "")">
+                                            <div class="ctm-node ctm-node-level2 @(isSub1Selected ? "ctm-node-pulse" : (isSub1InPath ? "ctm-node-path" : ""))"
+                                                 @onclick="() => SelectTreeNode(sub1.Id)">
+
+                                                <div class="d-flex align-items-center gap-2 flex-grow-1" @onclick:stopPropagation="@(EditingCategoryId == sub1.Id)">
+                                                    <span class="badge bg-success">2</span>
+                                                    @if (EditingCategoryId == sub1.Id)
+                                                    {
+                                                        <input type="text" class="form-control form-control-sm fw-bold ctm-glass-input" style="max-width: 180px;" @bind="EditingCategoryTitle" />
+                                                        <button type="button" class="btn btn-success ctm-mini-btn" @onclick="() => SaveEditNodeAsync(sub1.Id)">✓</button>
+                                                        <button type="button" class="btn btn-secondary ctm-mini-btn" @onclick="() => EditingCategoryId = null">✕</button>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="fw-bold text-dark" style="font-size: 12px;">@sub1.Title</span>
+                                                    }
+                                                </div>
+
+                                                @if (CanManage && EditingCategoryId != sub1.Id)
+                                                {
+                                                    <div class="d-flex align-items-center" style="gap: 5px;" @onclick:stopPropagation>
+                                                        <button type="button" class="btn btn-outline-warning text-dark ctm-mini-btn" @onclick="() => StartEditNode(sub1)">✏️</button>
+                                                        <button type="button" class="btn btn-outline-danger ctm-mini-btn" @onclick="() => DeleteNodeAsync(sub1)">🗑️</button>
+                                                    </div>
+                                                }
+                                            </div>
+
+                                            @* شاخه‌های سطح ۳: دسته‌های سوم زیرمجموعه این دسته دوم *@
+                                            @if (sub2List.Any())
+                                            {
+                                                <div class="ctm-children-group">
+                                                    @foreach (var sub2 in sub2List)
+                                                    {
+                                                        bool isSub2Selected = sub2.Id == ActiveCategoryId;
+                                                        bool isSub2Dimmed = ActiveCategory != null && ActiveCategory.Level == 3 && !isSub2Selected && isSub1InPath;
+
+                                                        <div class="ctm-node ctm-node-level3 @(isSub2Selected ? "ctm-node-pulse" : "") @(isSub2Dimmed ? "ctm-dimmed" : "")"
+                                                             @onclick="() => SelectTreeNode(sub2.Id)">
+
+                                                            <div class="d-flex align-items-center gap-2 flex-grow-1" @onclick:stopPropagation="@(EditingCategoryId == sub2.Id)">
+                                                                <span class="badge bg-warning text-dark">3</span>
+                                                                @if (EditingCategoryId == sub2.Id)
+                                                                {
+                                                                    <input type="text" class="form-control form-control-sm fw-bold ctm-glass-input" style="max-width: 170px;" @bind="EditingCategoryTitle" />
+                                                                    <button type="button" class="btn btn-success ctm-mini-btn" @onclick="() => SaveEditNodeAsync(sub2.Id)">✓</button>
+                                                                    <button type="button" class="btn btn-secondary ctm-mini-btn" @onclick="() => EditingCategoryId = null">✕</button>
+                                                                }
+                                                                else
+                                                                {
+                                                                    <span class="fw-bold text-dark" style="font-size: 11.5px;">@sub2.Title</span>
+                                                                }
+                                                            </div>
+
+                                                            @if (CanManage && EditingCategoryId != sub2.Id)
+                                                            {
+                                                                <div class="d-flex align-items-center" style="gap: 5px;" @onclick:stopPropagation>
+                                                                    <button type="button" class="btn btn-outline-warning text-dark ctm-mini-btn" @onclick="() => StartEditNode(sub2)">✏️</button>
+                                                                    <button type="button" class="btn btn-outline-danger ctm-mini-btn" @onclick="() => DeleteNodeAsync(sub2)">🗑️</button>
+                                                                </div>
+                                                            }
+                                                        </div>
+                                                    }
+                                                </div>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="text-muted small px-3 pt-1" style="font-size: 10.5px;">
+                                    @CalendarManager.Translate("PCal_Loc_NoSubItemsHint")
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}

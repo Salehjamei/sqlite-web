@@ -339,3 +339,40 @@ body.theme-dark-mode .pm-glass-select {
         background-color: #181a20 !important;
         color: #f8f9fa !important;
     }
+/* =========================================================================
+   🌓 سازگاری کامل مودال درختواره شیشه‌ای (CategoryTreeModal) با حالت شب
+   ========================================================================= */
+body.theme-dark-mode .ctm-glass-box {
+    background: linear-gradient(145deg, rgba(22, 26, 36, 0.88), rgba(16, 19, 28, 0.82)) !important;
+    border-color: rgba(255, 255, 255, 0.18) !important;
+    color: #f8f9fa !important;
+}
+
+body.theme-dark-mode .ctm-glass-header,
+body.theme-dark-mode .ctm-glass-toolbar,
+body.theme-dark-mode .ctm-branch-card {
+    background: rgba(30, 34, 46, 0.72) !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+body.theme-dark-mode .ctm-node {
+    background: rgba(38, 43, 58, 0.88) !important;
+    border-color: rgba(255, 255, 255, 0.15) !important;
+    color: #f8f9fa !important;
+}
+
+body.theme-dark-mode .ctm-node-path {
+    border-color: #ff6b00 !important;
+    background: rgba(255, 107, 0, 0.22) !important;
+}
+
+body.theme-dark-mode .ctm-node-pulse {
+    border: 2px solid #ff6b00 !important;
+    background: rgba(255, 107, 0, 0.34) !important;
+}
+
+body.theme-dark-mode .ctm-glass-close-btn {
+    background: rgba(45, 50, 66, 0.9) !important;
+    color: #ffffff !important;
+    border-color: rgba(255, 255, 255, 0.2) !important;
+}

@@ -273,6 +273,40 @@ namespace sqlite_web.Services
             // بازگرداندن نتیجه نهایی تنها در صورت تایید مجوز و موفقیت ذخیره
             return authorized && success;
         }
+        // ویرایش عنوان یک دسته‌بندی پرسنلی در دیتابیس همراه با بررسی مجوز و ثبت در اعلانات
+        public async Task<bool> UpdatePersonnelCategoryTitleAsync(int categoryId, string newTitle, int? actorAdminId)
+        {
+            if (string.IsNullOrWhiteSpace(newTitle)) return false;
+
+            var (authorized, success) = await ExecuteAuthorizedAsync(
+                actorAdminId,
+                AdminPermissionType.ManageLocations,
+                async (db, actorAdmin) =>
+                {
+                    var cat = await db.PersonelCategorys.FirstOrDefaultAsync(c => c.Id == categoryId);
+                    if (cat == null) return false;
+
+                    string cleanTitle = newTitle.Trim();
+                    cat.Title = cleanTitle;
+                    db.PersonelCategorys.Update(cat);
+                    await db.SaveChangesAsync();
+
+                    string coloredTitle = $"<span style='color: #0d6efd; font-weight: 900;'>«{cleanTitle}»</span>";
+                    await LogNotificationAsync(
+                        category: "Location",
+                        subCategory: "AllowedLocation",
+                        messageKey: "PCal_Loc_CategoryUpdatedLog",
+                        args: new object[] { coloredTitle },
+                        notificationType: "Info",
+                        actorAdmin: actorAdmin
+                    );
+
+                    return true;
+                },
+                sourceLocation: "GeoLocationService.UpdatePersonnelCategoryTitleAsync");
+
+            return authorized && success;
+        }
 
         // ذخیره مکان مجاز جدید یا ویرایش مشخصات مکان موجود همراه با راستی‌آزمایی مجوز ManageLocations
         public async Task<bool> SaveOrUpdateAllowedLocationAsync(

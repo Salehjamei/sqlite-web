@@ -50,6 +50,16 @@ namespace sqlite_web.Components.Pages.Admin
         protected int LocAllowedSub1CatId { get; set; } = 0;
         protected int LocAllowedSub2CatId { get; set; } = 0;
         protected bool IsFetchingGps { get; set; } = false;
+        // متغیرهای کنترل باز شدن مودال درختواره تصویری با کلیک روی هر یک از دسته‌ها
+        protected bool ShowCategoryTreeModal { get; set; } = false;
+        protected int SelectedTreeCategoryId { get; set; } = 0;
+
+        // باز کردن مودال درختواره تصویری و تمرکز روی دسته کلیک‌شده
+        protected void OpenCategoryTreeModal(int categoryId)
+        {
+            SelectedTreeCategoryId = categoryId;
+            ShowCategoryTreeModal = true;
+        }
 
         // متغیرهای مودال تاییدیه حذف مکان یا دسته‌بندی
         protected bool ShowDeleteModal { get; set; } = false;
