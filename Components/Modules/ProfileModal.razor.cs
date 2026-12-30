@@ -186,9 +186,14 @@ namespace sqlite_web.Components.Modules
                     actorAdminUsername: AdminState.adminUsername
                 );
 
+                // در صورت نامعتبر بودن فرمت (مانند انتخاب ویدیو) یا حجم فایل، نمایش اعلان شیشه‌ای خطا و ثبت در اعلانات
                 if (!uploadResult.Success)
                 {
-                    ErrorMessage = uploadResult.ErrorMessage;
+                    string errKey = string.IsNullOrWhiteSpace(uploadResult.ErrorKey)
+                        ? "PCal_AdminModal_ImageFormatError"
+                        : uploadResult.ErrorKey;
+
+                    TriggerProfileToast("ProfileEditAvatarError", errKey, null, isError: true);
                     return;
                 }
 
@@ -210,17 +215,19 @@ namespace sqlite_web.Components.Modules
                 {
                     LoadedEmployee.ImagePath = uploadResult.ImageUrl;
                     AdminState.RefreshUIState();
+
                     string coloredEmp = $"<span style='color: #0d6efd; font-weight: 900;'>«{LoadedEmployee.FullName}»</span>";
                     string coloredAdmin = $"<span style='color: #dc3545; font-weight: 900;'>«{AdminState.CurrentOnlineAdmin?.Username ?? "Admin"}»</span>";
                     TriggerProfileToast("ProfileEditAvatar", "PCal_Profile_EditAvatarLog", new object[] { coloredEmp, coloredAdmin });
+
                     if (OnProfileUpdated.HasDelegate)
                         await OnProfileUpdated.InvokeAsync();
                 }
-
             }
             catch (Exception ex)
             {
                 await ErrorLogger.LogBackendErrorAsync("ProfileModal.HandleProfileAvatarUploadAsync", ex, AdminState.CurrentOnlineAdmin?.Id, AdminState.adminUsername, LoadedEmployee, CurrentLanguage);
+                TriggerProfileToast("ProfileEditAvatarError", "PCal_AdminModal_ImageFormatError", null, isError: true);
             }
             finally
             {

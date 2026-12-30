@@ -498,7 +498,7 @@ namespace sqlite_web.Components.Pages
 
         protected void CloseAllMobileDropdowns() => ActiveMobileDropdownId = null;
 
-        // آپلود و فشرده‌سازی تصویر پرسنل تا سقف ۲۰۰ مگابایت از طریق سرویس متمرکز ImageStorageService
+        // آپلود، اعتبارسنجی فرمت و فشرده‌سازی تصویر پرسنل از طریق سرویس متمرکز ImageStorageService
         public async Task HandleImageUpload(InputFileChangeEventArgs e)
         {
             var result = await ImageStorage.SaveCompressedImageAsync(
@@ -515,17 +515,17 @@ namespace sqlite_web.Components.Pages
             {
                 previewImageUrl = result.ImageUrl;
             }
-            else if (!string.IsNullOrEmpty(result.ErrorMessage))
+            else if (!string.IsNullOrEmpty(result.ErrorKey))
             {
                 TriggerToast(
                     category: "AdminPanel",
-                    subCategory: "EmployeeInfo",
-                    messageKey: "PCal_AdminPanel_ImageUploadError",
-                    args: new object[] { result.ErrorMessage },
+                    subCategory: "Validation",
+                    messageKey: result.ErrorKey,
                     isError: true
                 );
             }
         }
+
 
 
         // اعتبارسنجی مجزای فیلدها و ذخیره یا ویرایش اطلاعات کارمند از طریق سرویس پرسنل همراه با ثبت اعلان‌ها

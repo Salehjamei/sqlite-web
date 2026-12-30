@@ -136,7 +136,13 @@
                                     <div class="kiosk-avatar-box mb-2">
                                         @if (!string.IsNullOrEmpty(emp.ImagePath))
                                         {
-                                            <img src="@emp.ImagePath" alt="@emp.FullName" class="kiosk-avatar-large shadow-sm" />
+                                            <img src="@emp.ImagePath"
+                                                 alt="@emp.FullName"
+                                                 class="kiosk-avatar-large shadow-sm"
+                                                 onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                                            <div class="kiosk-avatar-large bg-secondary text-white align-items-center justify-content-center shadow-sm" style="display: none;">
+                                                <span style="font-size: 38px;">👤</span>
+                                            </div>
                                         }
                                         else
                                         {
@@ -146,6 +152,7 @@
                                         }
                                         <span class="kiosk-status-dot" style="background-color: @(isPresent ? "#198754" : "#dc3545");"></span>
                                     </div>
+
 
                                     @* نام و نام خانوادگی کارمند زیر تصویر *@
                                     <div class="fw-bold text-dark kiosk-emp-name mb-1">
@@ -196,16 +203,20 @@
                     @* تصویر بزرگ کارمند، نام کامل و نشان وضعیت *@
                     <div class="d-flex flex-column align-items-center text-center mb-2">
                         <div class="kiosk-glass-avatar-ring @(modalIsPresent ? "ring-present" : "ring-absent") mb-1.5">
-
                             @if (!string.IsNullOrEmpty(selectedKioskEmployee.ImagePath))
                             {
-                                <img src="@selectedKioskEmployee.ImagePath" alt="@selectedKioskEmployee.FullName" class="kiosk-modal-avatar-img" />
+                                <img src="@selectedKioskEmployee.ImagePath"
+                                     alt="@selectedKioskEmployee.FullName"
+                                     class="kiosk-modal-avatar-img"
+                                     onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';" />
+                                <span style="font-size: 56px; display: none;">👤</span>
                             }
                             else
                             {
                                 <span style="font-size: 56px;">👤</span>
                             }
                         </div>
+
 
                         <h5 class="fw-bold text-dark m-0 mb-1.5" style="font-size: 18px;">
                             @selectedKioskEmployee.FullName

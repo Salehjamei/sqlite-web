@@ -274,17 +274,17 @@ namespace sqlite_web.Components.Pages.Admin
         protected async Task HandleAdminImageUpload(InputFileChangeEventArgs e)
         {
             var result = await AdminState.UploadAdminAvatarAsync(e.File);
-            if (!result.Success && !string.IsNullOrEmpty(result.ErrorMessage))
+            if (!result.Success && !string.IsNullOrEmpty(result.ErrorKey))
             {
                 TriggerToast(
                     category: "ManageAdmins",
                     subCategory: "Validation",
-                    messageKey: "PCal_AdminPanel_ImageUploadError",
-                    args: new object[] { result.ErrorMessage },
+                    messageKey: result.ErrorKey,
                     isError: true
                 );
             }
         }
+
         /// آماده‌سازی پنجره مودال تاییدیه حذف مدیر
         protected void TriggerDeleteAdmin(int id, string name)
         {

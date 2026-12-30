@@ -175,13 +175,18 @@
                                 <td style="padding: 4px 2px; text-align: center; cursor: pointer;" @onclick="() => OpenEmployeeProfileModal(emp.Id)">
                                     @if (!string.IsNullOrEmpty(emp.ImagePath))
                                     {
-                                        <img src="@emp.ImagePath" class="border shadow-sm" style="width: 34px; height: 34px; object-fit: cover; border-radius: 7px;" />
+                                        <img src="@emp.ImagePath"
+                                             class="border shadow-sm"
+                                             style="width: 34px; height: 34px; object-fit: cover; border-radius: 7px;"
+                                             onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-flex';" />
+                                        <div class="border bg-light align-items-center justify-content-center text-muted fw-bold" style="display: none; width: 34px; height: 34px; border-radius: 7px; font-size: 13px;">👤</div>
                                     }
                                     else
                                     {
                                         <div class="border bg-light d-inline-flex align-items-center justify-content-center text-muted fw-bold" style="width: 34px; height: 34px; border-radius: 7px; font-size: 13px;">👤</div>
                                     }
                                 </td>
+
 
                                 @* ستون دوم: نمایش نام کارمند با قابلیت کلیک جهت باز کردن پرونده پروفایل *@
                                 <td style="text-align: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "right" : "left"); padding-right: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "12px" : "0"); padding-left: @(CurrentLanguage == "fa" || CurrentLanguage == "ar" ? "0" : "12px"); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">

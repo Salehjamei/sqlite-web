@@ -34,12 +34,14 @@
              @onclick:stopPropagation
              @onmousedown:stopPropagation>
 
-            @* دکمه شناور بستن در گوشه بالای پروفایل بدون نوار عنوان *@
-            <div class="d-flex justify-content-end px-3 pt-2.5 pb-0 sticky-top" style="z-index: 10;">
+            @* نوار ثابت بالای پروفایل برای دکمه بستن بدون حرکت هنگام اسکرول *@
+            <div class="d-flex justify-content-end px-3 pt-2.5 pb-1 flex-shrink-0">
                 <button type="button" class="pm-glass-close-btn shadow-sm" @onclick="CloseModalAsync">✕</button>
             </div>
 
-            <div class="px-3 pb-3 pt-1 px-md-4 pb-md-4">
+            @* بدنه اسکرول‌شونده داخلی با فاصله ایمن از لبه‌های بالا و پایین کادر *@
+            <div class="pm-glass-scroll-body px-3 pb-3 pt-1 px-md-4">
+
                 @if (IsLoading)
                 {
                     <div class="text-center py-4">
@@ -150,12 +152,17 @@
                                 }
                                 else if (!string.IsNullOrEmpty(LoadedEmployee.ImagePath))
                                 {
-                                    <img src="@LoadedEmployee.ImagePath" alt="@LoadedEmployee.FullName" class="pm-glass-avatar-img" />
+                                    <img src="@LoadedEmployee.ImagePath"
+                                         alt="@LoadedEmployee.FullName"
+                                         class="pm-glass-avatar-img"
+                                         onerror="this.style.display='none'; this.nextElementSibling.style.display='inline';" />
+                                    <span style="font-size: 52px; display: none;">👤</span>
                                 }
                                 else
                                 {
                                     <span style="font-size: 52px;">👤</span>
                                 }
+
                             </div>
 
                             @* دکمه شیشه‌ای تغییر عکس بیرون از کادر تصویر با آیکون داخلی *@
@@ -208,13 +215,14 @@
                             </div>
                         }
 
+  @* نمایش نام کامل کارمند همراه با دکمه استاندارد ویرایش سریع مشخصات هویتی *@
                         else
                         {
                             <div class="d-flex align-items-center justify-content-center gap-2 mt-1 mb-1">
                                 <h5 class="fw-bold text-dark m-0" style="font-size: 17px;">@LoadedEmployee.FullName</h5>
                                 @if (canEditEmp)
                                 {
-                                    <button type="button" class="btn btn-xs btn-outline-warning text-dark px-1.5 py-0" style="font-size: 10px;" @onclick="StartEditBasicInfo">✏️</button>
+                                    <button type="button" class="btn btn-outline-warning text-dark pm-glass-mini-btn" @onclick="StartEditBasicInfo">✏️</button>
                                 }
                             </div>
                         }
@@ -287,16 +295,18 @@
                                     </div>
                                 }
 
+                                @* نمایش مسیر دسته‌بندی سه‌سطحی کارمند همراه با دکمه استاندارد تغییر مستقیم *@
                                 else
                                 {
                                     <div class="d-flex align-items-center gap-2">
                                         <span>@PersonnelSvc.FormatEmployeeCategoryPath(LoadedEmployee)</span>
                                         @if (canEditEmp)
                                         {
-                                            <button type="button" class="btn btn-xs btn-outline-warning text-dark px-1.5 py-0" style="font-size: 10px;" @onclick="StartEditProfileCategoryAsync">✏️</button>
+                                            <button type="button" class="btn btn-outline-warning text-dark pm-glass-mini-btn" @onclick="StartEditProfileCategoryAsync">✏️</button>
                                         }
                                     </div>
                                 }
+
                             </div>
                         </div>
 
@@ -359,6 +369,7 @@
                                     </div>
                                 }
 
+                                @* نمایش تاریخ شروع همکاری کارمند همراه با دکمه ویرایش سریع *@
                                 else
                                 {
                                     <div class="d-flex align-items-center gap-2">
@@ -370,10 +381,11 @@
 
                                         @if (canEditEmp)
                                         {
-                                            <button type="button" class="btn btn-xs btn-outline-warning text-dark px-1.5 py-0" style="font-size: 10px;" @onclick="StartEditProfileHireDate">✏️</button>
+                                            <button type="button" class="btn btn-outline-warning text-dark pm-glass-mini-btn" @onclick="StartEditProfileHireDate">✏️</button>
                                         }
                                     </div>
                                 }
+
                             </div>
                         </div>
 
@@ -383,7 +395,7 @@
                         </div>
                     </div>
 
-                    @* دکمه‌های ظریف و فشرده دسترسی مستقیم به صفحات کارمند *@
+                    @* دکمه‌های دسترسی مستقیم به صفحات کارمند *@
                     <div class="d-flex flex-wrap justify-content-center gap-1.5 pt-1">
                         <button type="button"
                                 class="btn btn-success btn-xs fw-bold px-2.5 py-1 pm-glass-nav-btn"

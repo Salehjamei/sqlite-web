@@ -12,11 +12,20 @@
     padding: 15px;
 }
 
-/* بدنه اصلی پنجره پروفایل به سبک گلس‌مورفیسم */
+/* نوار هدر شیشه‌ای پنجره */
+.pm-glass-header {
+    background: rgba(255, 255, 255, 0.55);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.75);
+}
+/* بدنه بیرونی پنجره پروفایل به سبک گلس‌مورفیسم با گوشه‌های گرد بدون بریدگی اسکرول */
 .pm-glass-box {
     max-width: 495px;
-    max-height: 92vh;
-    overflow-y: auto;
+    max-height: 86vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
     border-radius: 22px;
     background: linear-gradient(145deg, rgba(255, 255, 255, 0.84), rgba(240, 246, 255, 0.70));
     backdrop-filter: blur(26px) saturate(185%);
@@ -26,13 +35,19 @@
     font-family: Tahoma;
 }
 
-/* نوار هدر شیشه‌ای پنجره */
-.pm-glass-header {
-    background: rgba(255, 255, 255, 0.55);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.75);
+/* ناحیه اسکرول داخلی مودال با فاصله ایمن ۱۴ پیکسلی از بالا و پایین کادر */
+.pm-glass-scroll-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overflow-x: hidden;
+    margin-bottom: 14px;
 }
+
+    /* ایجاد فاصله ایمن از بالا و پایین گوشه‌های گرد مودال برای نوار اسکرول نارنجی */
+    .pm-glass-box::-webkit-scrollbar-track {
+        margin-top: 22px !important;
+        margin-bottom: 22px !important;
+    }
 
 .pm-glass-close-btn {
     width: 28px;
@@ -57,18 +72,18 @@
     }
 
 
-/* دکمه شیشه‌ای تغییر عکس بیرون از کادر تصویر */
+/* دکمه شیشه‌ای تغییر عکس بیرون */
 .pm-glass-cam-btn {
     position: absolute;
-    bottom: -8px;
-    left: -10px;
-    width: 32px;
-    height: 32px;
+    bottom: 2px;
+    left: -16px;
+    width: 30px;
+    height: 30px;
     border-radius: 50%;
     background: rgba(255, 255, 255, 0.92);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
-    border: 1.5px solid rgba(13, 110, 253, 0.35);
+    border: 1.5px solid rgba(255, 107, 0, 0.45);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
     display: flex;
     align-items: center;

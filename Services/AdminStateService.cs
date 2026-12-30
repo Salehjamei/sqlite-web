@@ -544,10 +544,10 @@ namespace sqlite_web.Services
             FeedbackMessage = pCal.Translate("PCal_ManageAdmins_SaveSuccess");
             return true;
         }
-        // ذخیره تصویر پروفایل ادمین با استفاده از سرویس متمرکز فشرده‌سازی ImageStorageService
-        public async Task<(bool Success, string ErrorMessage)> UploadAdminAvatarAsync(Microsoft.AspNetCore.Components.Forms.IBrowserFile? file)
+        // ذخیره تصویر پروفایل ادمین با استفاده از سرویس متمرکز اعتبارسنجی و فشرده‌سازی ImageStorageService
+        public async Task<(bool Success, string ErrorKey)> UploadAdminAvatarAsync(Microsoft.AspNetCore.Components.Forms.IBrowserFile? file)
         {
-            // خواندن زبان فعال مرورگر جهت ترجمه خطای احتمالی حجم تصویر
+            // بازیابی کد زبان ذخیره‌شده در حافظه مرورگر جهت ثبت دقیق لاگ خطاهای احتمالی
             string currentLang = "fa";
             try
             {
@@ -556,7 +556,7 @@ namespace sqlite_web.Services
             }
             catch { }
 
-            // ارسال فایل به سرویس تصویر جهت فشرده‌سازی و حذف تصویر قدیمی قبلی
+            // ارسال فایل انتخاب‌شده به سرویس تصویر جهت بررسی فرمت، فشرده‌سازی و حذف تصویر قبلی
             var result = await _imageStorage.SaveCompressedImageAsync(
                 file: file,
                 subFolder: "admins",
@@ -567,7 +567,7 @@ namespace sqlite_web.Services
                 actorAdminUsername: adminUsername
             );
 
-            // ثبت مسیر جدید تصویر در صورت موفقیت عملیات
+            // ثبت مسیر تصویر جدید در فرم و اطلاع‌رسانی به رابط کاربری در صورت موفقیت عملیات
             if (result.Success)
             {
                 FormAdminImagePath = result.ImageUrl;
@@ -575,7 +575,8 @@ namespace sqlite_web.Services
                 return (true, string.Empty);
             }
 
-            return (false, result.ErrorMessage);
+            // بازگرداندن کلید خطای اعتبارسنجی فرمت یا حجم فایل جهت نمایش اعلان به مدیر
+            return (false, result.ErrorKey);
         }
 
         // مسدودسازی (فریز) یا رفع مسدودی حساب مدیر غیرارشد با تایید مجوز سوپر ادمین در دیتابیس
