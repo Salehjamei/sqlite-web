@@ -20,20 +20,30 @@ namespace sqlite_web.Services
         {
         }
 
-        // واکشی ایزوله لیست کامل دسته‌بندی‌های سه‌سطحی پرسنل از دیتابیس بدون تداخل DbContext
-        public async Task<List<PersonnelCategory>> GetAllCategoriesAsync()
+        // واکشی دسته‌بندی‌های سه‌سطحی با اعمال فیلتر خودکار شعبه اختصاصی مدیر در صورت وجود
+        public async Task<List<PersonnelCategory>> GetAllCategoriesAsync(int? restrictedMainCategoryId = null)
         {
-            // ایجاد اسکوپ مستقل دیتابیس جهت جلوگیری از خطای هم‌زمانی کوئری‌ها در Blazor
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-            // بارگذاری دسته‌بندی‌ها همراه با والد آن‌ها و مرتب‌سازی بر اساس سطح و عنوان
-            return await db.PersonelCategorys
+            var all = await db.PersonelCategorys
                 .Include(c => c.Parent)
                 .AsNoTracking()
                 .OrderBy(c => c.Level)
                 .ThenBy(c => c.Title)
                 .ToListAsync();
+
+            if (!restrictedMainCategoryId.HasValue)
+                return all;
+
+            int rootId = restrictedMainCategoryId.Value;
+            var sub1Ids = all.Where(c => c.Level == 2 && c.ParentId == rootId).Select(c => c.Id).ToHashSet();
+
+            return all.Where(c =>
+                (c.Level == 1 && c.Id == rootId) ||
+                (c.Level == 2 && c.ParentId == rootId) ||
+                (c.Level == 3 && c.ParentId.HasValue && sub1Ids.Contains(c.ParentId.Value))
+            ).ToList();
         }
 
         // استخراج لیست کتگوری‌های اصلی (سطح ۱) برای پر کردن اولین سلکتور
@@ -61,14 +71,13 @@ namespace sqlite_web.Services
                 .ToList();
         }
 
-        // واکشی لیست پرسنل همراه با اطلاعات کامل دسته‌بندی‌های سه‌سطحی متصل به هر کارمند
-        public async Task<List<Employee>> GetEmployeesAsync(bool onlyVisibleInKiosk = false)
+
+        // واکشی لیست پرسنل با اعمال محدوده دسته اصلی (شعبه) مدیر آنلاین
+        public async Task<List<Employee>> GetEmployeesAsync(bool onlyVisibleInKiosk = false, int? restrictedMainCategoryId = null)
         {
-            // ایجاد اسکوپ مستقل دیتابیس جهت واکشی بدون قفل شدن داده‌ها
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-            // ساخت کوئری پایه همراه با بارگذاری دسته‌بندی‌های سه‌سطحی کارمند
             var query = db.Employees
                 .Include(e => e.MainCategory)
                 .Include(e => e.SubCategory1)
@@ -76,13 +85,12 @@ namespace sqlite_web.Services
                 .AsNoTracking()
                 .AsQueryable();
 
-            // اعمال فیلتر نمایش در کیوسک در صورت درخواست صفحه ثبت تردد پرسنل
             if (onlyVisibleInKiosk)
-            {
                 query = query.Where(e => !e.IsHiddenFromKiosk);
-            }
 
-            // مرتب‌سازی الفبایی پرسنل بر اساس نام و نام خانوادگی
+            if (restrictedMainCategoryId.HasValue)
+                query = query.Where(e => e.MainCategoryId == restrictedMainCategoryId.Value);
+
             return await query.OrderBy(e => e.FullName).ToListAsync();
         }
 
@@ -157,7 +165,7 @@ namespace sqlite_web.Services
                 e.PersonnelCode == code && (!excludeEmployeeId.HasValue || e.Id != excludeEmployeeId.Value));
         }
 
-        // ثبت کارمند جدید یا ویرایش اطلاعات کارمند موجود همراه با راستی‌آزمایی سطح دسترسی در کلاس پایه
+        // ثبت کارمند جدید یا ویرایش اطلاعات کارمند موجود همراه با کنترل مجوز و محدوده شعبه مدیر
         public async Task<(Employee? SavedEmployee, bool VisibilityChanged)> SaveOrUpdateEmployeeAsync(
             int? editingId,
             string fullName,
@@ -180,11 +188,20 @@ namespace sqlite_web.Services
                 requiredPerm,
                 async (db, actorAdmin) =>
                 {
+                    // قفل کردن دسته اصلی کارمند روی شعبه اختصاصی در صورت محدود بودن مدیر به یک شعبه
+                    int? enforcedMainCatId = actorAdmin.AssignedMainCategoryId.HasValue
+                        ? actorAdmin.AssignedMainCategoryId.Value
+                        : mainCatId;
+
                     // حالت اول: ویرایش اطلاعات کارمند موجود
                     if (editingId.HasValue)
                     {
                         var emp = await db.Employees.FirstOrDefaultAsync(e => e.Id == editingId.Value);
                         if (emp == null) return ((Employee?)null, false);
+
+                        // جلوگیری از دسترسی مدیر شعبه به پرونده کارمندان سایر شعب
+                        if (!CanAdminAccessBranch(actorAdmin, emp.MainCategoryId))
+                            return ((Employee?)null, false);
 
                         // تشخیص تغییر وضعیت نمایش کارمند در کیوسک
                         bool visibilityChanged = emp.IsHiddenFromKiosk != isHiddenFromKiosk;
@@ -195,7 +212,7 @@ namespace sqlite_web.Services
                         emp.PersonnelCode = personnelCode;
                         emp.ImagePath = imagePath;
                         emp.IsHiddenFromKiosk = isHiddenFromKiosk;
-                        emp.MainCategoryId = mainCatId;
+                        emp.MainCategoryId = enforcedMainCatId;
                         emp.SubCategory1Id = sub1CatId;
                         emp.SubCategory2Id = sub2CatId;
 
@@ -220,7 +237,7 @@ namespace sqlite_web.Services
                             PersonnelCode = personnelCode,
                             ImagePath = imagePath,
                             IsHiddenFromKiosk = isHiddenFromKiosk,
-                            MainCategoryId = mainCatId,
+                            MainCategoryId = enforcedMainCatId,
                             SubCategory1Id = sub1CatId,
                             SubCategory2Id = sub2CatId,
                             HireDate = (hireDate.HasValue && hireDate.Value.Year > 1900) ? hireDate.Value.Date : DateTime.Today,
@@ -236,6 +253,7 @@ namespace sqlite_web.Services
 
             return authorized ? result : (null, false);
         }
+
 
         // به‌روزرسانی مستقیم تاریخ شروع به کار پرسنل از مودال پروفایل همراه با کنترل اولین تردد و مجوز ویرایش
         public async Task<(bool Success, string? ConflictDateFormatted)> UpdateEmployeeHireDateAsync(
@@ -1610,5 +1628,100 @@ namespace sqlite_web.Services
         }
         /// مجموعه متدهای واکشی سند قطعی ماهانه، وضعیت بدهی/مساعده و ثبت یا ویرایش تک‌سند ماهانه و مالی
         /// </summary>
+        /// 
+                // استخراج نوع تقویم رسمی اختصاصی بر اساس دسته اصلی (شعبه) کارمند
+        public string GetEmployeeOfficialCalendarType(Employee? emp, IEnumerable<PersonnelCategory>? allCategories = null)
+        {
+            if (emp?.MainCategory != null && !string.IsNullOrWhiteSpace(emp.MainCategory.CalendarType))
+                return emp.MainCategory.CalendarType;
+
+            if (emp?.MainCategoryId.HasValue == true && allCategories != null)
+            {
+                var mainCat = allCategories.FirstOrDefault(c => c.Id == emp.MainCategoryId.Value);
+                if (mainCat != null && !string.IsNullOrWhiteSpace(mainCat.CalendarType))
+                    return mainCat.CalendarType;
+            }
+
+            return "Persian";
+        }
+        // تولید محتوای استاندارد اکسل با حفظ فرمت متنی کد ملی، چیدمان راست‌به‌چپ/چپ‌به‌راست و رنگ‌بندی ردیف‌ها
+        public string BuildFormattedExcelHtml(
+            string title,
+            string empName,
+            string empCode,
+            string branchPath,
+            string periodText,
+            string totalReg,
+            string totalOver,
+            string totalPenalty,
+            string totalCombined,
+            string workedDaysText,
+            bool isRtl,
+            sqlite_web.Components.Models.Calendar.PCalendar cal,
+            IEnumerable<(string Date, string Day, string StatusText, string BgColor, int LogsCount, string Penalty, string Regular, string Overtime, string Total, string Note)> rows)
+        {
+            string dir = isRtl ? "rtl" : "ltr";
+            string align = isRtl ? "right" : "left";
+            var sb = new System.Text.StringBuilder();
+
+            // تعریف هدرهای استاندارد اکسل و استایل‌های جدول، سلول‌های متنی کد ملی و رنگ‌بندی
+            sb.AppendLine("<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:x='urn:schemas-microsoft-com:office:excel' xmlns='http://w3.org'>");
+            sb.AppendLine("<head><meta charset='utf-8' />");
+            sb.AppendLine("<style>");
+            sb.AppendLine("table { border-collapse: collapse; font-family: Tahoma, Arial, sans-serif; font-size: 11pt; width: 100%; }");
+            sb.AppendLine("th, td { border: 1px solid #999999; padding: 6px 10px; text-align: center; vertical-align: middle; }");
+            sb.AppendLine("th { background-color: #212529; color: #ffffff; font-weight: bold; }");
+            sb.AppendLine(".text-cell { mso-number-format:'\\@'; }");
+            sb.AppendLine(".summary-box { background-color: #f1f3f5; font-weight: bold; }");
+            sb.AppendLine("</style></head>");
+            sb.AppendLine($"<body dir='{dir}'>");
+
+            // ساخت ردیف‌های عنوان، مشخصات پرسنل، کد ملی و دوره زمانی گزارش
+            sb.AppendLine("<table>");
+            sb.AppendLine($"<tr><th colspan='9' style='font-size:13pt; background-color:#0d6efd;'>{System.Net.WebUtility.HtmlEncode(title)}</th></tr>");
+            sb.AppendLine($"<tr class='summary-box'><td colspan='3' style='text-align:{align};'><strong>{cal.Translate("ThName")}:</strong> {System.Net.WebUtility.HtmlEncode(empName)}</td><td colspan='3' class='text-cell'><strong>{cal.Translate("ThCode")}:</strong> {System.Net.WebUtility.HtmlEncode(empCode)}</td><td colspan='3'><strong>{cal.Translate("PCal_Monthly_SelectEmployee")}</strong> {System.Net.WebUtility.HtmlEncode(periodText)}</td></tr>");
+            sb.AppendLine($"<tr class='summary-box'><td colspan='9' style='text-align:{align};'><strong>{cal.Translate("PCal_Profile_ActivityPlaceLabel")}</strong> {System.Net.WebUtility.HtmlEncode(branchPath)}</td></tr>");
+
+            // ساخت سرستون‌های اصلی جدول کارکرد به زبان فعال سیستم
+            sb.AppendLine("<tr>");
+            sb.AppendLine($"<th>{cal.Translate("PCal_AdminPanel_ThDate")}</th>");
+            sb.AppendLine($"<th>{cal.Translate("ThStatus")}</th>");
+            sb.AppendLine($"<th>{cal.Translate("PCal_Monthly_LogsCountLabel")}</th>");
+            sb.AppendLine($"<th>{cal.Translate("PCal_Monthly_LatePenaltyLabel")}</th>");
+            sb.AppendLine($"<th>{cal.Translate("PCal_AdminPanel_RegularLabel")}</th>");
+            sb.AppendLine($"<th>{cal.Translate("PCal_AdminPanel_OvertimeLabel")}</th>");
+            sb.AppendLine($"<th>{cal.Translate("PCal_AdminPanel_TotalCombinedLabel")}</th>");
+            sb.AppendLine($"<th colspan='2'>Note</th>");
+            sb.AppendLine("</tr>");
+
+            // درج ردیف‌های روزانه ماه همراه با رنگ پس‌زمینه وضعیت هر روز
+            foreach (var r in rows)
+            {
+                sb.AppendLine($"<tr style='background-color:{r.BgColor};'>");
+                sb.AppendLine($"<td class='text-cell' style='text-align:{align}; font-weight:bold;'>{System.Net.WebUtility.HtmlEncode(r.Day)} - {System.Net.WebUtility.HtmlEncode(r.Date)}</td>");
+                sb.AppendLine($"<td>{System.Net.WebUtility.HtmlEncode(r.StatusText)}</td>");
+                sb.AppendLine($"<td>{r.LogsCount}</td>");
+                sb.AppendLine($"<td class='text-cell' style='color:#dc3545; font-weight:bold;'>{System.Net.WebUtility.HtmlEncode(r.Penalty)}</td>");
+                sb.AppendLine($"<td class='text-cell' style='color:#0d6efd; font-weight:bold;'>{System.Net.WebUtility.HtmlEncode(r.Regular)}</td>");
+                sb.AppendLine($"<td class='text-cell' style='color:#856404; font-weight:bold;'>{System.Net.WebUtility.HtmlEncode(r.Overtime)}</td>");
+                sb.AppendLine($"<td class='text-cell' style='color:#198754; font-weight:bold;'>{System.Net.WebUtility.HtmlEncode(r.Total)}</td>");
+                sb.AppendLine($"<td colspan='2' style='text-align:{align};'>{System.Net.WebUtility.HtmlEncode(r.Note)}</td>");
+                sb.AppendLine("</tr>");
+            }
+
+            // درج ردیف جمع کل نهایی کارکرد، کسورات و اضافه‌کاری در انتهای جدول
+            sb.AppendLine("<tr style='background-color:#212529; color:#ffc107; font-weight:bold;'>");
+            sb.AppendLine($"<td colspan='3'>{cal.Translate("PCal_AdminPanel_FullDaysLabel")}: {System.Net.WebUtility.HtmlEncode(workedDaysText)}</td>");
+            sb.AppendLine($"<td class='text-cell'>{System.Net.WebUtility.HtmlEncode(totalPenalty)}</td>");
+            sb.AppendLine($"<td class='text-cell'>{System.Net.WebUtility.HtmlEncode(totalReg)}</td>");
+            sb.AppendLine($"<td class='text-cell'>{System.Net.WebUtility.HtmlEncode(totalOver)}</td>");
+            sb.AppendLine($"<td class='text-cell'>{System.Net.WebUtility.HtmlEncode(totalCombined)}</td>");
+            sb.AppendLine("<td colspan='2'></td>");
+            sb.AppendLine("</tr>");
+
+            sb.AppendLine("</table></body></html>");
+            return sb.ToString();
+        }
+
     }
 }

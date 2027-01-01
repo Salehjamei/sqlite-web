@@ -136,17 +136,25 @@
 
 
 
-                                            @* ستون نوع دسترسی (سوپر ادمین / مدیر محدود) *@
+                                            @* ستون نوع دسترسی و شعبه تحت مدیریت *@
                                             <td>
                                                 @if (admin.IsSuperAdmin)
                                                 {
                                                     <span class="badge bg-danger px-1.5" style="font-size: 10px;">@CalendarManager.Translate("RoleSuperAdmin")</span>
                                                 }
+                                                else if (admin.IsKioskOnlyAdmin)
+                                                {
+                                                    <span class="badge bg-info text-dark px-1.5" style="font-size: 10px;">🖥️ @CalendarManager.Translate("PCal_AdminModal_KioskOnlyBadge")</span>
+                                                }
                                                 else
                                                 {
                                                     <span class="badge bg-secondary px-1.5" style="font-size: 10px;">@CalendarManager.Translate("RoleLimitedAdmin")</span>
                                                 }
+                                                <div class="text-muted mt-0.5 fw-bold" style="font-size: 9.5px;">
+                                                    🏢 @GetAdminBranchTitle(admin.AssignedMainCategoryId)
+                                                </div>
                                             </td>
+
 
                                             @* ستون وضعیت حساب دسکتاپ (مسدود / فعال) *@
                                             <td class="d-none d-md-table-cell">
@@ -334,6 +342,24 @@
                                 </label>
                                 <input type="password" @bind="AdminState.FormAdminPassword" class="form-control form-control-sm font-monospace" style="font-size: 13px;" placeholder="••••••••" />
                             </div>
+                            @* انتخاب دسته اصلی / شعبه تحت مدیریت مدیر (برای سوپر ادمین ریشه قابل انتخاب و برای سوپر ادمین شعبه قفل روی شعبه خود) *@
+                            <div class="mb-2.5">
+                                <label class="form-label text-muted fw-bold small mb-1">🏢 @CalendarManager.Translate("PCal_AdminModal_BranchLabel")</label>
+                                <select class="form-select form-select-sm fw-bold"
+                                        style="font-size: 12px;"
+                                        disabled="@(!AdminState.isRootSuperAdmin)"
+                                        value="@(AdminState.FormAssignedMainCategoryId ?? 0)"
+                                        @onchange='(e) => { int val = int.TryParse(e.Value?.ToString(), out int id) ? id : 0; AdminState.FormAssignedMainCategoryId = val > 0 ? val : null; }'>
+                                    @if (AdminState.isRootSuperAdmin)
+                                    {
+                                        <option value="0">@CalendarManager.Translate("PCal_AdminModal_AllBranchesOption")</option>
+                                    }
+                                    @foreach (var branch in MainCategoriesList)
+                                    {
+                                        <option value="@branch.Id">@branch.Title</option>
+                                    }
+                                </select>
+                            </div>
 
                             @* 👑 سوییچ اعطای دسترسی سوپر ادمین *@
                             <div class="form-check form-switch mb-3 mt-3 border-top pt-2">
@@ -382,6 +408,11 @@
                                             🗺️ @CalendarManager.Translate("PCal_ManageAdmins_PermManageLocs")
                                         </label>
                                     </div>
+                                    @*فقط کیوسک*@
+                                    <div class="alert alert-info py-1.5 px-2 mt-2 mb-0 small fw-bold" style="font-size: 10.5px;">
+                                        ℹ️ @CalendarManager.Translate("PCal_AdminModal_KioskOnlyHint")
+                                    </div>
+
                                 </div>
                             }
 

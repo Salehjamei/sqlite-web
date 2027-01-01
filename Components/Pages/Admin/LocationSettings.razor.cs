@@ -26,6 +26,8 @@ namespace sqlite_web.Components.Pages.Admin
         protected List<PersonnelCategory> MainCategories => PersonnelSvc.GetMainCategories(AllCategories);
         protected List<PersonnelCategory> Sub1Categories => AllCategories.Where(c => c.Level == 2).ToList();
         protected List<PersonnelCategory> Sub2Categories => AllCategories.Where(c => c.Level == 3).ToList();
+        // نوع تقویم رسمی انتخاب‌شده هنگام ایجاد دسته اصلی جدید
+        protected string NewMainCategoryCalendarType { get; set; } = "Persian";
 
         // متغیرهای فرم افزودن دسته‌بندی جدید در هر یک از سه سطح
         protected string NewMainCategoryTitle { get; set; } = string.Empty;
@@ -94,13 +96,18 @@ namespace sqlite_web.Components.Pages.Admin
             await InvokeAsync(StateHasChanged);
         }
 
-        // واکشی ایزوله دسته‌بندی‌های درختی و مکان‌های مجاز از سرویس‌های مربوطه
+        // واکشی دسته‌بندی‌های درختی و مکان‌های مجاز با اعمال محدوده شعبه مدیر آنلاین
         protected async Task LoadAllDataAsync()
         {
             try
             {
-                AllCategories = await PersonnelSvc.GetAllCategoriesAsync();
-                LocationsList = await GeoService.GetAllAllowedLocationsAsync();
+                int? branchId = AdminState.CurrentAdminBranchId;
+                AllCategories = await PersonnelSvc.GetAllCategoriesAsync(branchId);
+
+                var allLocs = await GeoService.GetAllAllowedLocationsAsync();
+                LocationsList = branchId.HasValue
+                    ? allLocs.Where(l => l.AllowedMainCategoryId == null || l.AllowedMainCategoryId == branchId.Value).ToList()
+                    : allLocs;
             }
             catch (Exception ex)
             {
@@ -108,10 +115,10 @@ namespace sqlite_web.Components.Pages.Admin
             }
         }
 
-        // افزودن کتگوری اصلی (سطح ۱) از طریق سرویس موقعیت مکانی و ثبت در اعلانات
+        // ثبت دسته اصلی جدید همراه با تقویم رسمی اختصاصی شعبه از طریق سوپر ادمین ریشه
         protected async Task AddMainCategoryAsync()
         {
-            if (string.IsNullOrWhiteSpace(NewMainCategoryTitle)) return;
+            if (string.IsNullOrWhiteSpace(NewMainCategoryTitle) || !AdminState.isRootSuperAdmin) return;
             try
             {
                 string title = NewMainCategoryTitle.Trim();
@@ -119,7 +126,8 @@ namespace sqlite_web.Components.Pages.Admin
                     title,
                     level: 1,
                     parentId: null,
-                    actorAdminId: AdminState.CurrentOnlineAdmin?.Id
+                    actorAdminId: AdminState.CurrentOnlineAdmin?.Id,
+                    calendarType: NewMainCategoryCalendarType
                 );
 
                 if (added)
@@ -136,6 +144,7 @@ namespace sqlite_web.Components.Pages.Admin
                 await ErrorLogger.LogBackendErrorAsync("LocationSettings.AddMainCategory", ex, AdminState.CurrentOnlineAdmin?.Id, AdminState.adminUsername, null, CurrentLanguage);
             }
         }
+
 
 
         // افزودن کتگوری فرزند اول (سطح ۲) زیرمجموعه یک کتگوری اصلی از طریق سرویس

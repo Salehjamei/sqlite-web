@@ -19,6 +19,9 @@ namespace sqlite_web.Components.Models
 
         // شناسه دسته والد (برای سطح 1 مقدار null است)
         public int? ParentId { get; set; }
+        // نوع تقویم رسمی اختصاصی این دسته اصلی / شعبه ("Persian", "Gregorian", "Hijri", "Turkish")
+        [MaxLength(20)]
+        public string CalendarType { get; set; } = "Persian";
 
         [ForeignKey("ParentId")]
         public PersonnelCategory? Parent { get; set; }

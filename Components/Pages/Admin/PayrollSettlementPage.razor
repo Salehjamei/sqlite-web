@@ -91,11 +91,14 @@ else
                                 <strong class="text-danger font-monospace fs-6">@CurrentSheet.TotalLatePenaltyHours</strong>
                             </div>
                         </div>
-
+                        @* نمایش وضعیت بررسی اضافه‌کاری‌ها و دکمه دانلود فایل اکسل سند قطعی در صورت صادر شدن سند *@
                         @if (ArchivedDaysList.Any())
                         {
                             <div class="p-2 mb-3 border rounded @(pendingOvertimeDaysCount > 0 ? "bg-warning bg-opacity-10 border-warning" : "bg-success bg-opacity-10 border-success")" style="font-size: 11.5px;">
+                                @* عنوان کادر وضعیت بررسی اضافه‌کاری‌های ماه *@
                                 <div class="fw-bold mb-1">@CalendarManager.Translate("PCal_Archive_OvertimeReviewTitle")</div>
+
+                                @* نمایش تعداد روزهای دارای اضافه‌کاری در انتظار تایید یا اعلان تکمیل بررسی تمام روزها *@
                                 @if (pendingOvertimeDaysCount > 0)
                                 {
                                     <div class="text-danger fw-bold">
@@ -109,7 +112,16 @@ else
                                     </div>
                                 }
                             </div>
+
+                            @* دکمه دانلود خروجی اکسل رنگ‌بندی‌شده و رسمی از سند قطعی قفل‌شده *@
+                            <button type="button"
+                                    class="btn btn-outline-success w-100 fw-bold py-1.5 mb-3"
+                                    style="font-size: 12px;"
+                                    @onclick="ExportSettlementExcelAsync">
+                                📥 @CalendarManager.Translate("PCal_Monthly_ExportExcelBtn")
+                            </button>
                         }
+
 
                         <div class="mb-3">
                             <label class="form-label fw-bold small mb-1">@CalendarManager.Translate("PCal_Archive_ManagerNoteLabel")</label>

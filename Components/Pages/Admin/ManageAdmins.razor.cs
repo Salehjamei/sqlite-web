@@ -17,6 +17,8 @@ namespace sqlite_web.Components.Pages.Admin
     {
         // تزریق مستقیم هسته متمرکز سرویس مدیریت ادمین‌ها
         [Inject] public AdminStateService AdminState { get; set; } = default!;
+        [Inject] public PersonnelService PersonnelSvc { get; set; } = default!;
+        protected List<PersonnelCategory> MainCategoriesList { get; set; } = new();
 
         // متغیر جدید ذخیره عبارت جستجوی مدیران سیستم
         protected string SearchQuery { get; set; } = string.Empty;
@@ -91,6 +93,17 @@ namespace sqlite_web.Components.Pages.Admin
 
             // ۳. فراخوانی متد رسمی سرویس جهت واکشی اطلاعات از SQLite
             await AdminState.LoadAdminsDataAsync();
+            var allCats = await PersonnelSvc.GetAllCategoriesAsync();
+            MainCategoriesList = PersonnelSvc.GetMainCategories(allCats);
+
+        }
+        // استخراج عنوان دسته اصلی اختصاص‌داده‌شده به مدیر جهت نمایش در جدول
+        protected string GetAdminBranchTitle(int? branchId)
+        {
+            if (!branchId.HasValue)
+                return CalendarManager.Translate("PCal_Common_All");
+
+            return MainCategoriesList.FirstOrDefault(c => c.Id == branchId.Value)?.Title ?? $"#{branchId.Value}";
         }
 
         // واکنش لحظه‌ای به تغییر وضعیت سشن یا زبان از هدر و ویجت شناور

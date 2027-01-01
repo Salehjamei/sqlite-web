@@ -56,6 +56,17 @@ namespace sqlite_web.Services
         // فیلدهای بایند مجوز مشاهده نقشه تردد پرسنل و مدیریت مکان‌ها و دسته‌بندی‌ها
         public bool FormCanViewLocationMap { get; set; } = false;
         public bool FormCanManageLocations { get; set; } = false;
+        // تشخیص سوپر ادمین ریشه دارای دسترسی کامل به تمام دسته‌های اصلی سیستم
+        public bool isRootSuperAdmin => (CurrentOnlineAdmin?.IsSuperAdmin ?? false) && CurrentOnlineAdmin?.AssignedMainCategoryId == null;
+
+        // شناسه دسته اصلی (شعبه) اختصاص‌داده‌شده به مدیر آنلاین فعلی
+        public int? CurrentAdminBranchId => CurrentOnlineAdmin?.AssignedMainCategoryId;
+
+        // تشخیص مدیر فاقد مجوزهای مدیریتی که صرفاً اپراتور صفحه کیوسک است
+        public bool isKioskOnlyAdmin => CurrentOnlineAdmin?.IsKioskOnlyAdmin ?? false;
+
+        // شناسه دسته اصلی انتخاب‌شده در فرم ثبت یا ویرایش مدیر
+        public int? FormAssignedMainCategoryId { get; set; }
 
         // فیلد ذخیره زنده تنظیمات کاری واکشی شده از سرور
         public WorkSettings CurrentSettings { get; set; } = new();
@@ -94,7 +105,7 @@ namespace sqlite_web.Services
 
         // هدایت مستقیم کاربر به صفحه ورود مدیریتی
         public void RedirectToLogin() => _navigationManager.NavigateTo("/login", forceLoad: false);
-        // پایش مرکزی و گارد امنیتی بررسی اصالت سشن، تشخیص انقضا یا مسدودسازی توکن و ثبت رویدادهای آنلاین شدن ادمین در سرور
+        // پایش مرکزی و گارد امنیتی بررسی اصالت سشن، تشخیص انقضا یا مسدودسازی توکن و کنترل مسیر مجاز نقش مدیر
         public async Task CheckAccessAndRedirectAsync()
         {
             try
@@ -159,7 +170,7 @@ namespace sqlite_web.Services
                     }
                 }
 
-                // مدیریت ورود به صفحه لاگین
+                // مدیریت ورود به صفحه لاگین و هدایت به صفحه پیش‌فرض متناسب با نقش مدیر
                 if (currentUri.Contains("/login", StringComparison.OrdinalIgnoreCase))
                 {
                     if (verifiedAdmin != null)
@@ -167,25 +178,28 @@ namespace sqlite_web.Services
                         FillAdminData(verifiedAdmin);
                         IsChecked = true;
                         NotifyStateChanged();
-                        _navigationManager.NavigateTo("/admin/panel", forceLoad: false);
+                        string targetHome = verifiedAdmin.IsKioskOnlyAdmin ? "/" : "/admin/panel";
+                        _navigationManager.NavigateTo(targetHome, forceLoad: false);
                         return;
                     }
                     else
                     {
+                        bool wasAuth = IsAuthorized;
                         if (!string.IsNullOrEmpty(savedToken))
                         {
                             await _jsRuntime.InvokeVoidAsync("localStorage.removeItem", "admin_session_token");
                         }
                         Reset();
                         IsChecked = true;
-                        NotifyStateChanged();
+                        if (wasAuth) NotifyStateChanged();
                         return;
                     }
                 }
 
-                // تایید نشست معتبر ادمین آنلاین و ثبت رویداد آنلاین شدن در ابتدای نشست مرورگر
+                // تایید نشست معتبر ادمین آنلاین، ثبت رویداد آنلاین شدن و محافظت مسیرها در برابر اپراتور فقط کیوسک
                 if (verifiedAdmin != null)
                 {
+                    bool statusChanged = !IsAuthorized || CurrentOnlineAdmin?.Id != verifiedAdmin.Id;
                     FillAdminData(verifiedAdmin);
                     IsChecked = true;
 
@@ -204,11 +218,22 @@ namespace sqlite_web.Services
                         );
                     }
 
-                    NotifyStateChanged();
+                    // اطلاع‌رسانی تغییر وضعیت صرفاً در زمان تغییر واقعی نشست جهت جلوگیری از رندر مکرر صفحات
+                    if (statusChanged)
+                    {
+                        NotifyStateChanged();
+                    }
+
+                    // جلوگیری از ورود مدیران بدون مجوز مدیریتی (اپراتورهای کیوسک) به بخش‌های مدیریتی
+                    if (verifiedAdmin.IsKioskOnlyAdmin && currentUri.Contains("/admin", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _navigationManager.NavigateTo("/", forceLoad: false);
+                    }
+
                     return;
                 }
 
-                // اگر توکن در دیتابیس وجود نداشت یا در تب دیگری ابطال/منقضی شده بود: قفل فوری وضعیت در تمام صفحات
+                // قفل فوری وضعیت در تمام صفحات در صورت نبود یا ابطال توکن نشست
                 bool wasAuthorizedBefore = IsAuthorized;
                 if (!string.IsNullOrEmpty(savedToken))
                 {
@@ -250,7 +275,6 @@ namespace sqlite_web.Services
                 }
             }
         }
-
 
         // مقداردهی اولیه و ساخت مدیر ارشد سیستم در اولین اجرای پروژه
         public async Task InitializeDefaultSuperAdminAsync()
@@ -437,34 +461,38 @@ namespace sqlite_web.Services
             NotifyStateChanged();
             _navigationManager.NavigateTo("/login", forceLoad: true);
         }
-        // واکشی ایزوله لیست کامل مدیران سیستم از دیتابیس بدون تداخل هم‌زمانی DbContext
+        // واکشی لیست مدیران سیستم متناسب با محدوده دسته اصلی مدیر آنلاین
         public async Task LoadAdminsDataAsync()
         {
-            // ایجاد اسکوپ مستقل دیتابیس جهت خواندن لیست مدیران
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-            // بارگذاری غیرقابل ردیابی (AsNoTracking) لیست مدیران و اطلاع‌رسانی به رابط کاربری
-            AdminList = await db.Admins.AsNoTracking().ToListAsync();
+            var query = db.Admins.AsNoTracking().AsQueryable();
+
+            // محدودسازی فهرست مدیران به شعبه اختصاصی در صورت سوپر ادمین شعبه بودن کاربر آنلاین
+            if (CurrentOnlineAdmin != null && CurrentOnlineAdmin.IsSuperAdmin && CurrentOnlineAdmin.AssignedMainCategoryId.HasValue)
+            {
+                int branchId = CurrentOnlineAdmin.AssignedMainCategoryId.Value;
+                query = query.Where(a => a.AssignedMainCategoryId == branchId);
+            }
+
+            AdminList = await query.ToListAsync();
             NotifyStateChanged();
         }
 
-        // ذخیره یا ویرایش اطلاعات و سطوح دسترسی مدیر در دیتابیس همراه با راستی‌آزمایی قطعی سوپر ادمین
+        // ذخیره یا ویرایش مشخصات، شعبه تحت مدیریت و سطوح دسترسی مدیر در دیتابیس
         public async Task<bool> SaveAdminAsync()
         {
-            // بررسی پر بودن فیلدهای اجباری نام کاربری و رمز عبور پیش از باز کردن اتصال دیتابیس
             if (string.IsNullOrWhiteSpace(FormAdminUsername) || string.IsNullOrWhiteSpace(FormAdminPassword))
                 return false;
 
-            // ایجاد اسکوپ مستقل دیتابیس برای اجرای تراکنش ایمن
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-            // قفل امنیتی: تنها سوپر ادمین زنده در دیتابیس مجاز به ایجاد یا ویرایش مدیران است
-            if (await VerifySuperAdminInDbAsync(db) == null)
+            var actor = await VerifySuperAdminInDbAsync(db);
+            if (actor == null)
                 return false;
 
-            // بازیابی زبان فعال سیستم از حافظه مرورگر جهت ترجمه پیام‌های بازخورد
             string currentLang = "fa";
             try
             {
@@ -478,47 +506,54 @@ namespace sqlite_web.Services
 
             var pCal = new sqlite_web.Components.Models.Calendar.PCalendar { CurrentLanguage = currentLang };
 
+            // تعیین دسته اصلی هدف: سوپر ادمین شعبه تنها مجاز به ثبت مدیر در همان شعبه خود است
+            int? finalBranchId = actor.AssignedMainCategoryId.HasValue
+                ? actor.AssignedMainCategoryId.Value
+                : FormAssignedMainCategoryId;
+
             // حالت اول: ویرایش اطلاعات و سطوح دسترسی یک مدیر موجود در سیستم
             if (IsEditMode && _editingAdminId.HasValue)
             {
-                // جستجوی رکورد مدیر هدف بر اساس شناسه در حال ویرایش
                 var existingAdmin = await db.Admins.FirstOrDefaultAsync(a => a.Id == _editingAdminId.Value);
-                if (existingAdmin != null)
+                if (existingAdmin == null)
+                    return false;
+
+                // جلوگیری از دسترسی سوپر ادمین شعبه به مدیران سایر شعب یا سوپر ادمین کل
+                if (actor.AssignedMainCategoryId.HasValue && existingAdmin.AssignedMainCategoryId != actor.AssignedMainCategoryId)
+                    return false;
+
+                bool finalSuperAdminStatus = FormIsSuperAdmin;
+                existingAdmin.ImagePath = FormAdminImagePath;
+
+                // جلوگیری از حذف رتبه تنها سوپر ادمین کل سیستم
+                if (!FormIsSuperAdmin && existingAdmin.IsSuperAdmin && existingAdmin.AssignedMainCategoryId == null)
                 {
-                    bool finalSuperAdminStatus = FormIsSuperAdmin;
-                    existingAdmin.ImagePath = FormAdminImagePath;
-
-                    // محافظت ساختاری: جلوگیری از حذف رتبه تنها سوپر ادمین کل سیستم
-                    if (!FormIsSuperAdmin && existingAdmin.IsSuperAdmin)
+                    int totalRootSuperAdmins = await db.Admins.CountAsync(a => a.IsSuperAdmin && a.AssignedMainCategoryId == null);
+                    if (totalRootSuperAdmins <= 1)
                     {
-                        int totalSuperAdmins = await db.Admins.CountAsync(a => a.IsSuperAdmin);
-                        if (totalSuperAdmins <= 1)
-                        {
-                            FeedbackMessage = pCal.Translate("PCal_ManageAdmins_LastSuperAdminErr");
-                            return false;
-                        }
-                    }
-
-                    // به‌روزرسانی نام کاربری، رمز عبور و تمامی مجوزهای پرسنلی و موقعیت مکانی
-                    existingAdmin.Username = FormAdminUsername;
-                    existingAdmin.Password = FormAdminPassword;
-                    existingAdmin.IsSuperAdmin = finalSuperAdminStatus;
-                    existingAdmin.CanAddEmployee = FormCanAdd;
-                    existingAdmin.CanEditEmployee = FormCanEdit;
-                    existingAdmin.CanDeleteEmployee = FormCanDelete;
-                    existingAdmin.CanViewLocationMap = FormCanViewLocationMap;
-                    existingAdmin.CanManageLocations = FormCanManageLocations;
-
-                    db.Admins.Update(existingAdmin);
-
-                    // همگام‌سازی آنی نشست آنلاین در صورتی که مدیر در حال ویرایش پروفایل خودش باشد
-                    if (CurrentOnlineAdmin != null && CurrentOnlineAdmin.Id == existingAdmin.Id)
-                    {
-                        CurrentOnlineAdmin = existingAdmin;
+                        FeedbackMessage = pCal.Translate("PCal_ManageAdmins_LastSuperAdminErr");
+                        return false;
                     }
                 }
+
+                existingAdmin.Username = FormAdminUsername;
+                existingAdmin.Password = FormAdminPassword;
+                existingAdmin.IsSuperAdmin = finalSuperAdminStatus;
+                existingAdmin.AssignedMainCategoryId = finalBranchId;
+                existingAdmin.CanAddEmployee = FormCanAdd;
+                existingAdmin.CanEditEmployee = FormCanEdit;
+                existingAdmin.CanDeleteEmployee = FormCanDelete;
+                existingAdmin.CanViewLocationMap = FormCanViewLocationMap;
+                existingAdmin.CanManageLocations = FormCanManageLocations;
+
+                db.Admins.Update(existingAdmin);
+
+                if (CurrentOnlineAdmin != null && CurrentOnlineAdmin.Id == existingAdmin.Id)
+                {
+                    CurrentOnlineAdmin = existingAdmin;
+                }
             }
-            // حالت دوم: ایجاد یک حساب مدیریتی جدید همراه با مجوزهای انتخاب‌شده
+            // حالت دوم: ایجاد یک حساب مدیریتی جدید همراه با مجوزها و شعبه انتخاب‌شده
             else
             {
                 db.Admins.Add(new AdminUser
@@ -526,6 +561,7 @@ namespace sqlite_web.Services
                     Username = FormAdminUsername,
                     Password = FormAdminPassword,
                     IsSuperAdmin = FormIsSuperAdmin,
+                    AssignedMainCategoryId = finalBranchId,
                     CanAddEmployee = FormCanAdd,
                     CanEditEmployee = FormCanEdit,
                     CanDeleteEmployee = FormCanDelete,
@@ -537,7 +573,6 @@ namespace sqlite_web.Services
                 });
             }
 
-            // ذخیره نهایی تغییرات، بارگذاری مجدد جدول مدیران و پاکسازی فرم
             await db.SaveChangesAsync();
             await LoadAdminsDataAsync();
             ClearForm();
@@ -579,24 +614,24 @@ namespace sqlite_web.Services
             return (false, result.ErrorKey);
         }
 
-        // مسدودسازی (فریز) یا رفع مسدودی حساب مدیر غیرارشد با تایید مجوز سوپر ادمین در دیتابیس
+        // مسدودسازی یا رفع مسدودی حساب مدیر غیرارشد با رعایت محدوده شعبه سوپر ادمین
         public async Task ToggleFreezeAdminAsync(int id, bool freezeStatus)
         {
-            // جلوگیری از مسدودسازی حساب کاربری خود ادمین آنلاین
             if (CurrentOnlineAdmin != null && CurrentOnlineAdmin.Id == id) return;
 
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-            // راستی‌آزمایی مجوز سوپر ادمین پیش از تغییر وضعیت حساب
-            if (await VerifySuperAdminInDbAsync(db) == null) return;
+            var actor = await VerifySuperAdminInDbAsync(db);
+            if (actor == null) return;
 
             var admin = await db.Admins.FirstOrDefaultAsync(a => a.Id == id);
             if (admin != null && !admin.IsSuperAdmin)
             {
-                admin.IsFrozen = freezeStatus;
+                if (actor.AssignedMainCategoryId.HasValue && admin.AssignedMainCategoryId != actor.AssignedMainCategoryId)
+                    return;
 
-                // در صورت فریز شدن حساب، توکن نشست فعال او نیز بلافاصله ابطال می‌شود
+                admin.IsFrozen = freezeStatus;
                 if (freezeStatus)
                 {
                     admin.IsTokenStopped = true;
@@ -611,21 +646,24 @@ namespace sqlite_web.Services
             await LoadAdminsDataAsync();
         }
 
-        // ابطال توکن نشست فعال یک مدیر با تایید مجوز سوپر ادمین در دیتابیس
+
+        // ابطال توکن نشست فعال یک مدیر با رعایت محدوده شعبه سوپر ادمین
         public async Task StopAdminTokenAsync(int id)
         {
-            // جلوگیری از ابطال توکن خود ادمین آنلاین از این مسیر
             if (CurrentOnlineAdmin != null && CurrentOnlineAdmin.Id == id) return;
 
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-            // راستی‌آزمایی مجوز سوپر ادمین در دیتابیس
-            if (await VerifySuperAdminInDbAsync(db) == null) return;
+            var actor = await VerifySuperAdminInDbAsync(db);
+            if (actor == null) return;
 
             var admin = await db.Admins.FirstOrDefaultAsync(a => a.Id == id);
             if (admin != null)
             {
+                if (actor.AssignedMainCategoryId.HasValue && admin.AssignedMainCategoryId != actor.AssignedMainCategoryId)
+                    return;
+
                 admin.IsTokenStopped = true;
                 admin.CurrentToken = null;
                 admin.TokenExpireTime = null;
@@ -636,7 +674,7 @@ namespace sqlite_web.Services
             await LoadAdminsDataAsync();
         }
 
-        // فعال‌سازی حالت ویرایش و بارگذاری مشخصات و مجوزهای مدیر در فیلدهای فرم
+        // فعال‌سازی حالت ویرایش و بارگذاری مشخصات، شعبه و مجوزهای مدیر در فیلدهای فرم
         public void StartEdit(AdminUser admin)
         {
             IsEditMode = true;
@@ -645,6 +683,7 @@ namespace sqlite_web.Services
             FormAdminPassword = admin.Password;
             FormAdminImagePath = admin.ImagePath;
             FormIsSuperAdmin = admin.IsSuperAdmin;
+            FormAssignedMainCategoryId = admin.AssignedMainCategoryId;
             FormCanAdd = admin.CanAddEmployee;
             FormCanEdit = admin.CanEditEmployee;
             FormCanDelete = admin.CanDeleteEmployee;
@@ -661,37 +700,44 @@ namespace sqlite_web.Services
             NotifyStateChanged();
         }
 
-        // حذف قطعی حساب مدیر غیرارشد با تایید مجوز سوپر ادمین و پاکسازی فایل تصویر او
+        // حذف حساب مدیر غیرارشد در محدوده شعبه سوپر ادمین و پاکسازی فایل تصویر پروفایل او
         public async Task DeleteAdminAsync(int id)
         {
-            // جلوگیری از حذف حساب کاربری خود ادمین آنلاین
+            // جلوگیری از حذف حساب کاربری مدیر آنلاین فعلی
             if (CurrentOnlineAdmin != null && CurrentOnlineAdmin.Id == id) return;
 
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-            // راستی‌آزمایی مجوز سوپر ادمین پیش از حذف رکورد
-            if (await VerifySuperAdminInDbAsync(db) == null) return;
+            // راستی‌آزمایی سطح دسترسی سوپر ادمین عامل در دیتابیس
+            var actor = await VerifySuperAdminInDbAsync(db);
+            if (actor == null) return;
 
             var admin = await db.Admins.FirstOrDefaultAsync(a => a.Id == id);
             if (admin != null && !admin.IsSuperAdmin)
             {
-                string? adminImageToDelete = admin.ImagePath;
+                // محدودسازی سوپر ادمین شعبه به مدیران همان دسته اصلی تحت مدیریت خود
+                if (actor.AssignedMainCategoryId.HasValue && admin.AssignedMainCategoryId != actor.AssignedMainCategoryId)
+                    return;
 
-                // حذف رکورد از دیتابیس و حذف فیزیکی فایل تصویر پروفایل از سرور
+                // حذف رکورد مدیر از دیتابیس و پاکسازی تصویر ذخیره‌شده از پوشه سرور
+                string? adminImageToDelete = admin.ImagePath;
                 db.Admins.Remove(admin);
                 await db.SaveChangesAsync();
                 _imageStorage.DeleteImageFile(adminImageToDelete);
             }
 
+            // به‌روزرسانی فهرست مدیران سیستم در رابط کاربری
             await LoadAdminsDataAsync();
         }
-        // پاکسازی کامل متغیرهای موقت فرم ثبت و ویرایش ادمین
+
+        // بازنشانی کامل مقادیر فرم ثبت و ویرایش مدیر به وضعیت اولیه پیش‌فرض
         private void ClearForm()
         {
             FormAdminUsername = string.Empty;
             FormAdminPassword = string.Empty;
             FormIsSuperAdmin = false;
+            FormAssignedMainCategoryId = CurrentAdminBranchId;
             FormCanAdd = false;
             FormCanEdit = false;
             FormCanDelete = false;
@@ -700,6 +746,7 @@ namespace sqlite_web.Services
             FormCanViewLocationMap = false;
             FormCanManageLocations = false;
         }
+
 
         // پر کردن اطلاعات ادمین احراز هویت شده در وضعیت جاری نشست
         private void FillAdminData(AdminUser admin)

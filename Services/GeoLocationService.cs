@@ -84,10 +84,9 @@ namespace sqlite_web.Services
             return R * c;
         }
 
-        // بررسی مجاز بودن تردد کارمند در موقعیت فعلی با توجه به مکان‌های فعال و دسته‌بندی سه‌سطحی کارمند
-        public async Task<LocationValidationResult> ValidateEmployeeLocationAsync(Employee? employee)
+        // بررسی مجاز بودن تردد کارمند در موقعیت فعلی با پشتیبانی از تردد عادی و مأموریت بین‌شعبه‌ای در کیوسک
+        public async Task<LocationValidationResult> ValidateEmployeeLocationAsync(Employee? employee, int? kioskOperatorBranchId = null)
         {
-            // ایجاد اسکوپ مستقل دیتابیس جهت خواندن لیست مکان‌های مجاز فعال
             using var scope = _scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
@@ -98,7 +97,7 @@ namespace sqlite_web.Services
 
             var deviceLoc = await GetCurrentDeviceLocationAsync();
 
-            // اگر هیچ مکان مجازی تعریف نشده باشد، تردد آزاد است و فقط مختصات ثبت می‌شود
+            // در صورت نبود هیچ مکان مجازی در سیستم، تردد آزاد است و فقط مختصات ثبت می‌شود
             if (!activeLocations.Any())
             {
                 return new LocationValidationResult
@@ -121,15 +120,23 @@ namespace sqlite_web.Services
                 };
             }
 
-            // فیلتر کردن مکان‌های مجاز متناسب با دسته‌بندی سه‌سطحی کارمند
+            // ۱. استخراج مکان‌های مجاز متناسب با دسته‌بندی سه‌سطحی خود کارمند
             var eligibleLocations = activeLocations.Where(loc =>
                 (loc.AllowedMainCategoryId == null || loc.AllowedMainCategoryId == employee?.MainCategoryId) &&
                 (loc.AllowedSubCategory1Id == null || loc.AllowedSubCategory1Id == employee?.SubCategory1Id) &&
                 (loc.AllowedSubCategory2Id == null || loc.AllowedSubCategory2Id == employee?.SubCategory2Id)
             ).ToList();
 
-            // جلوگیری از تردد در صورت نبود هیچ مکان مجاز مرتبط با گروه شغلی کارمند
-            if (!eligibleLocations.Any())
+            // ۲. پشتیبانی از سفر کاری و مأموریت: افزودن مکان‌های شعبه میزبان در صورت فعال بودن کیوسک توسط مدیر شعبه مقصد
+            var hostBranchLocations = new List<AllowedLocation>();
+            if (kioskOperatorBranchId.HasValue && kioskOperatorBranchId.Value != employee?.MainCategoryId)
+            {
+                hostBranchLocations = activeLocations
+                    .Where(loc => loc.AllowedMainCategoryId == kioskOperatorBranchId.Value)
+                    .ToList();
+            }
+
+            if (!eligibleLocations.Any() && !hostBranchLocations.Any())
             {
                 return new LocationValidationResult
                 {
@@ -139,8 +146,9 @@ namespace sqlite_web.Services
                 };
             }
 
-            // محاسبه فاصله کارمند تا نزدیک‌ترین مکان مجاز و بررسی قرارگیری درون دایره شعاع
             double minDistance = double.MaxValue;
+
+            // بررسی قرارگیری درون شعاع مکان‌های مجاز خود کارمند
             foreach (var loc in eligibleLocations)
             {
                 double distance = CalculateDistanceMeters(deviceLoc.Latitude, deviceLoc.Longitude, loc.Latitude, loc.Longitude);
@@ -158,7 +166,24 @@ namespace sqlite_web.Services
                 }
             }
 
-            // بازگرداندن خطای خارج از محدوده بودن همراه با کمترین فاصله محاسبه‌شده
+            // بررسی قرارگیری درون شعاع مکان‌های شعبه میزبان در حالت تردد بین‌شعبه‌ای
+            foreach (var hostLoc in hostBranchLocations)
+            {
+                double distance = CalculateDistanceMeters(deviceLoc.Latitude, deviceLoc.Longitude, hostLoc.Latitude, hostLoc.Longitude);
+                if (distance < minDistance) minDistance = distance;
+
+                if (distance <= hostLoc.RadiusMeters)
+                {
+                    return new LocationValidationResult
+                    {
+                        IsAllowed = true,
+                        MatchedLocationName = $"{hostLoc.Name} (Guest)",
+                        Coordinates = deviceLoc.FormattedCoordinates,
+                        ClosestDistanceMeters = Math.Round(distance)
+                    };
+                }
+            }
+
             return new LocationValidationResult
             {
                 IsAllowed = false,
@@ -167,6 +192,7 @@ namespace sqlite_web.Services
                 ErrorKey = "PCal_Loc_OutOfRange"
             };
         }
+
         // ثبت بی‌صدای رویداد موقعیت مکانی در جدول تاریخچه اعلانات سرور بدون نمایش بنر در رابط کاربری
         public async Task LogLocationAuditSilentlyAsync(
             string subCategory,
@@ -247,30 +273,59 @@ namespace sqlite_web.Services
                 .OrderByDescending(l => l.Id)
                 .ToListAsync();
         }
-        // افزودن دسته‌بندی جدید در یکی از سه سطح درخت دسته‌بندی پرسنل همراه با راستی‌آزمایی مجوز ManageLocations
-        public async Task<bool> AddPersonnelCategoryAsync(string title, int level, int? parentId, int? actorAdminId = null)
+        // افزودن دسته‌بندی جدید همراه با تقویم اختصاصی در سطح اول و کنترل دسترسی شعبه مدیر
+        public async Task<bool> AddPersonnelCategoryAsync(
+            string title,
+            int level,
+            int? parentId,
+            int? actorAdminId = null,
+            string calendarType = "Persian")
         {
-            // اجرای ایمن عملیات در اسکوپ مستقل دیتابیس تنها پس از تایید سطح دسترسی مدیریت مکان‌ها در کلاس پایه
             var (authorized, success) = await ExecuteAuthorizedAsync(
                 actorAdminId,
                 AdminPermissionType.ManageLocations,
-                async (db, _) =>
+                async (db, actorAdmin) =>
                 {
-                    // ساخت و افزودن گره دسته‌بندی جدید در سطح مشخص‌شده (۱، ۲ یا ۳)
+                    // مدیر محدود به یک شعبه اجازه ساخت دسته اصلی جدید در سطح ریشه ندارد
+                    if (level == 1 && actorAdmin.AssignedMainCategoryId.HasValue)
+                        return false;
+
                     db.PersonelCategorys.Add(new PersonnelCategory
                     {
                         Title = title,
                         Level = level,
-                        ParentId = parentId
+                        ParentId = parentId,
+                        CalendarType = level == 1 ? calendarType : "Persian"
                     });
 
-                    // ذخیره نهایی دسته‌بندی جدید در دیتابیس
                     await db.SaveChangesAsync();
                     return true;
                 },
                 sourceLocation: "GeoLocationService.AddPersonnelCategoryAsync");
 
-            // بازگرداندن نتیجه نهایی تنها در صورت تایید مجوز و موفقیت ذخیره
+            return authorized && success;
+        }
+        // تغییر تقویم رسمی محاسبات و اسناد یک دسته اصلی (شعبه) در دیتابیس
+        public async Task<bool> UpdateMainCategoryCalendarTypeAsync(int mainCategoryId, string calendarType, int? actorAdminId)
+        {
+            var (authorized, success) = await ExecuteAuthorizedAsync(
+                actorAdminId,
+                AdminPermissionType.ManageLocations,
+                async (db, actorAdmin) =>
+                {
+                    if (!CanAdminAccessBranch(actorAdmin, mainCategoryId))
+                        return false;
+
+                    var cat = await db.PersonelCategorys.FirstOrDefaultAsync(c => c.Id == mainCategoryId && c.Level == 1);
+                    if (cat == null) return false;
+
+                    cat.CalendarType = calendarType;
+                    db.PersonelCategorys.Update(cat);
+                    await db.SaveChangesAsync();
+                    return true;
+                },
+                sourceLocation: "GeoLocationService.UpdateMainCategoryCalendarTypeAsync");
+
             return authorized && success;
         }
         // ویرایش عنوان یک دسته‌بندی پرسنلی در دیتابیس همراه با بررسی مجوز و ثبت در اعلانات

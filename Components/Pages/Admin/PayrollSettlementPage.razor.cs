@@ -12,8 +12,32 @@ using System.Threading.Tasks;
 namespace sqlite_web.Components.Pages.Admin
 {
     // صفحه مستقل تمام‌صفحه مدیریت سند قطعی کارکرد ماهانه، کنترل تداخل ترددها و تایید/رد دستی اضافه‌کاری
-    public partial class PayrollSettlementPage : AppBaseComponent
+    public partial class PayrollSettlementPage : AppBaseComponent, IDisposable
     {
+        // اتصال به رویداد تغییر زبان و تقویم از ویجت شناور جهت بازرندر آنی صفحه بدون نیاز به رفرش
+        protected override void OnInitialized()
+        {
+            AdminState.OnChange += HandleStateChanged;
+        }
+
+        private async void HandleStateChanged()
+        {
+            string prevLang = CurrentLanguage;
+            await LoadStoredLanguageAndCalendarAsync();
+            if (CalendarManager == null) CalendarManager = new PCalendar();
+            CalendarManager.CurrentLanguage = CurrentLanguage;
+            if (prevLang != CurrentLanguage)
+            {
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+
+
+        public void Dispose()
+        {
+            AdminState.OnChange -= HandleStateChanged;
+        }
+
         [Inject] public AdminStateService AdminState { get; set; } = default!;
         [Inject] public EmployeeFinancialService FinancialSvc { get; set; } = default!;
         [Inject] public PersonnelService PersonnelSvc { get; set; } = default!;
@@ -430,6 +454,93 @@ namespace sqlite_web.Components.Pages.Admin
             day.RawOvertimeFormatted = $"{finalRawOver / 60:00}:{finalRawOver % 60:00}";
             day.OvertimeFormatted = $"{day.OvertimeMinutes / 60:00}:{day.OvertimeMinutes % 60:00}";
             day.TotalFormatted = $"{(finalReg + day.OvertimeMinutes) / 60:00}:{(finalReg + day.OvertimeMinutes) % 60:00}";
+        }
+        // تولید و دانلود فایل اکسل رسمی و رنگ‌بندی‌شده از سند قطعی قفل‌شده ماهانه
+        protected async Task ExportSettlementExcelAsync()
+        {
+            // جلوگیری از اجرای عملیات در صورت بارگذاری نشدن کارمند یا خالی بودن جدول سند قطعی
+            if (TargetEmployee == null || !ArchivedDaysList.Any()) return;
+
+            // تعیین جهت چیدمان فایل اکسل و عنوان دوره زمانی بر اساس تقویم رسمی شعبه کارمند
+            bool isRtl = CurrentLanguage == "fa" || CurrentLanguage == "ar";
+            string periodText = CalendarManager.GetDynamicMonthText(TargetYear, TargetMonth);
+
+            // محاسبه مجموع دقایق موظفی، اضافه‌کاری تاییدشده، کسورات و روزهای کاری سند قفل‌شده
+            int totalRegMins = ArchivedDaysList.Sum(d => d.RegularMinutes);
+            int totalOverMins = ArchivedDaysList.Sum(d => d.OvertimeMinutes);
+            int totalDedMins = ArchivedDaysList.Sum(d => d.DeductionMinutes);
+            int workedDays = ArchivedDaysList.Count(d => d.RegularMinutes > 0 || d.OvertimeMinutes > 0);
+            int expectedDays = ArchivedDaysList.Count(d => !d.IsHoliday);
+
+            // تبدیل ردیف‌های سند قطعی به ساختار جدول اکسل همراه با ترجمه وضعیت و رنگ متناظر هر روز
+            var excelRows = ArchivedDaysList.Select(ad =>
+            {
+                string statusText = GetTranslatedArchiveStatus(ad.StatusName);
+                string bgColor = ad.IsHoliday ? "#fff8d6"
+                    : (ad.StatusName == "Complete" ? "#e6f7ed"
+                    : (ad.StatusName == "Incomplete" ? "#fff2f2"
+                    : (ad.StatusName == "ManualOverride" ? "#e6f0ff"
+                    : (ad.StatusName == "PaidLeave" ? "#e0f7fa"
+                    : (ad.StatusName == "SickLeave" ? "#f3e8ff"
+                    : (ad.StatusName == "UnpaidLeave" ? "#f8d7da" : "#ffd6d6"))))));
+
+                return (
+                    Date: ad.FormattedDate,
+                    Day: ad.DayName,
+                    StatusText: statusText,
+                    BgColor: bgColor,
+                    LogsCount: ad.Logs.Count,
+                    Penalty: ad.LatePenaltyFormatted,
+                    Regular: ad.RegularFormatted,
+                    Overtime: ad.OvertimeFormatted,
+                    Total: ad.TotalFormatted,
+                    Note: ad.AdminNote ?? string.Empty
+                );
+            });
+
+            // ساخت محتوای استاندارد اکسل با حفظ فرمت متنی کد ملی و رنگ‌بندی ردیف‌ها
+            string excelHtml = PersonnelSvc.BuildFormattedExcelHtml(
+                title: $"{CalendarManager.Translate("PCal_Archive_ModalTitle")} ({periodText})",
+                empName: TargetEmployee.FullName ?? "-",
+                empCode: TargetEmployee.PersonnelCode ?? "-",
+                branchPath: PersonnelSvc.FormatEmployeeCategoryPath(TargetEmployee),
+                periodText: periodText,
+                totalReg: $"{totalRegMins / 60:00}:{totalRegMins % 60:00}",
+                totalOver: $"{totalOverMins / 60:00}:{totalOverMins % 60:00}",
+                totalPenalty: $"{totalDedMins / 60:00}:{totalDedMins % 60:00}",
+                totalCombined: $"{(totalRegMins + totalOverMins) / 60:00}:{(totalRegMins + totalOverMins) % 60:00}",
+                workedDaysText: $"{workedDays} / {expectedDays}",
+                isRtl: isRtl,
+                cal: CalendarManager,
+                rows: excelRows
+            );
+
+            // آماده‌سازی نام فایل و اجرای دانلود مستقیم در مرورگر کلاینت
+            string fileName = $"FinalSettlement_{TargetEmployee.PersonnelCode}_{TargetYear}_{TargetMonth}.xls";
+            string jsDownload = $@"
+                var blob = new Blob(['\uFEFF' + {System.Text.Json.JsonSerializer.Serialize(excelHtml)}], {{ type: 'application/vnd.ms-excel;charset=utf-8;' }});
+                var link = document.createElement('a');
+                link.href = URL.createObjectURL(blob);
+                link.download = '{fileName}';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            ";
+
+            try
+            {
+                // ثبت رویداد دریافت خروجی اکسل سند قطعی در تاریخچه اعلانات سرور
+                await PersonnelSvc.LogTimesheetActivityAsync(
+                    EmployeeId,
+                    AdminState.CurrentOnlineAdmin?.Id,
+                    "ExportSettlementExcel",
+                    "PCal_Monthly_ExportExcelBtn",
+                    $"{TargetYear}/{TargetMonth}",
+                    "Info"
+                );
+                await JSRuntime.InvokeVoidAsync("eval", jsDownload);
+            }
+            catch { }
         }
 
     }

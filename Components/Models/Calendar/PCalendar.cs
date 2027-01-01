@@ -160,6 +160,12 @@ namespace sqlite_web.Components.Models.Calendar
                 { "PCal_AdminModal_SaveBtn", new Dictionary<string, string> { { "fa", "💾 ذخیره اطلاعات مدیر" }, { "en", "💾 Save Admin Information" }, { "tr", "💾 Yönetici Bilgilerini Kaydet" }, { "ar", "💾 حفظ بيانات المدير" } } },
                 { "PCal_AdminModal_CancelBtn", new Dictionary<string, string> { { "fa", "انصراف" }, { "en", "Cancel" }, { "tr", "İptal" }, { "ar", "إلغاء" } } },
                                { "PCal_AdminModal_ImageFormatError", new Dictionary<string, string> { { "fa", "فرمت فایل انتخاب‌شده مجاز نیست! لطفاً فقط تصویر (JPG, PNG, WEBP) انتخاب کنید." }, { "en", "Invalid file format! Please select an image file only (JPG, PNG, WEBP)." }, { "tr", "Geçersiz dosya formatı! Lütfen yalnızca resim dosyası (JPG, PNG, WEBP) seçin." }, { "ar", "صيغة الملف غير مسموح بها! يرجى اختيار صورة فقط (JPG, PNG, WEBP)." } } },
+                // کلیدهای مدیریت چندشعبه‌ای (دسته اصلی) و اپراتور فقط کیوسک
+                { "PCal_AdminModal_BranchLabel", new Dictionary<string, string> { { "fa", "دسته اصلی / شعبه تحت مدیریت:" }, { "en", "Assigned Main Branch:" }, { "tr", "Atanan Ana Şube:" }, { "ar", "الفرع الرئيسي المخصص:" } } },
+                { "PCal_AdminModal_AllBranchesOption", new Dictionary<string, string> { { "fa", "👑 دسترسی کل به تمام دسته‌های اصلی (سوپر ادمین ریشه)" }, { "en", "👑 Full Access to All Main Branches (Root SuperAdmin)" }, { "tr", "👑 Tüm Ana Şubelere Tam Erişim (Kök Süper Yönetici)" }, { "ar", "👑 صلاحية كاملة لجميع الفروع الرئيسية" } } },
+                { "PCal_AdminModal_KioskOnlyBadge", new Dictionary<string, string> { { "fa", "اپراتور فقط کیوسک" }, { "en", "Kiosk-Only Operator" }, { "tr", "Sadece Kiosk Operatörü" }, { "ar", "مشغل جهاز الحضور فقط" } } },
+                { "PCal_AdminModal_KioskOnlyHint", new Dictionary<string, string> { { "fa", "توجه: در صورت فعال نکردن هیچ مجوزی، این حساب فقط به صفحه کیوسک دسترسی خواهد داشت." }, { "en", "Note: If no permissions are checked, this account will only access the Kiosk screen." }, { "tr", "Not: Hiçbir yetki seçilmezse bu hesap yalnızca Kiosk ekranına erişebilir." }, { "ar", "ملاحظة: في حال عدم تحديد أي صلاحية، سيتاح لهذا الحساب الدخول إلى شاشة الحضور فقط." } } },
+                { "PCal_Loc_CalendarTypeLabel", new Dictionary<string, string> { { "fa", "تقویم رسمی محاسبات و اسناد این دسته اصلی:" }, { "en", "Official Calendar for This Branch:" }, { "tr", "Bu Şubenin Resmi Takvimi:" }, { "ar", "التقويم الرسمي لهذا الفرع:" } } },
 
                 // مودال‌های امنیتی و سیستم
                 { "PCal_Security_LogoutTitle", new Dictionary<string, string> { { "fa", "🚪 تاییدیه خروج از سیستم" }, { "en", "🚪 Logout Confirmation" }, { "tr", "🚪 Sistemden Çıkış Onayı" }, { "ar", "🚪 تأكيد تسجيل الخروج" } } },
@@ -545,6 +551,13 @@ namespace sqlite_web.Components.Models.Calendar
                 { "PCal_Kiosk_RegularSoFarLabel", new Dictionary<string, string> { { "fa", "کارکرد موظفی تا این لحظه:" }, { "en", "Regular Work So Far:" }, { "tr", "Şu Ana Kadarki Normal Mesai:" }, { "ar", "الدوام الرسمي حتى الآن:" } } },
                 { "PCal_Kiosk_TodayLogsLabel", new Dictionary<string, string> { { "fa", "ترددهای امروز:" }, { "en", "Today's Logs:" }, { "tr", "Bugünkü Geçişler:" }, { "ar", "حركات اليوم:" } } },
                 { "PCal_Kiosk_MoreTodayLogsBtn", new Dictionary<string, string> { { "fa", "{0} تردد دیگر امروز" }, { "en", "{0} more logs today" }, { "tr", "Bugün {0} geçiş daha" }, { "ar", "{0} حركات أخرى اليوم" } } },
+                                // کلیدهای صفحه بایگانی و مدیریت اسناد قطعی ثبت‌شده
+                { "PCal_Archives_NavBtn", new Dictionary<string, string> { { "fa", "اسناد قطعی" }, { "en", "Finalized Records" }, { "tr", "Kesin Belgeler" }, { "ar", "السجلات النهائية" } } },
+                { "PCal_Archives_PageTitle", new Dictionary<string, string> { { "fa", "بایگانی اسناد قطعی ثبت نهایی‌شده کارکرد" }, { "en", "Finalized Monthly Timesheet Archives" }, { "tr", "Kesinleşmiş Aylık Puantaj Belgeleri Arşivi" }, { "ar", "أرشيف كشوف الدوام النهائية المعتمدة" } } },
+                { "PCal_Archives_FilterAdmin", new Dictionary<string, string> { { "fa", "مدیر ثبت‌کننده سند:" }, { "en", "Approved By Admin:" }, { "tr", "Onaylayan Yönetici:" }, { "ar", "المدير المعتمد:" } } },
+                { "PCal_Archives_FilterCalendar", new Dictionary<string, string> { { "fa", "نوع تقویم سند:" }, { "en", "Record Calendar Type:" }, { "tr", "Belge Takvim Türü:" }, { "ar", "نوع تقويم السجل:" } } },
+                { "PCal_Archives_OpenDocBtn", new Dictionary<string, string> { { "fa", "باز کردن سند" }, { "en", "Open Record" }, { "tr", "Belgeyi Aç" }, { "ar", "فتح السجل" } } },
+                { "PCal_Archives_NoRecords", new Dictionary<string, string> { { "fa", "هیچ سند قطعی ثبت‌شده‌ای مطابق فیلترهای انتخابی یافت نشد." }, { "en", "No finalized records found matching the selected filters." }, { "tr", "Seçilen filtrelere uygun kesinleşmiş belge bulunamadı." }, { "ar", "لم يتم العثور على سجلات نهائية مطابقة للفلاتر المحددة." } } },
 
             };
 

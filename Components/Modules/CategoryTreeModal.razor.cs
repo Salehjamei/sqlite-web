@@ -312,5 +312,30 @@ namespace sqlite_web.Components.Modules
             TreeSearchQuery = string.Empty;
             await ShowChanged.InvokeAsync(false);
         }
+        // تغییر نوع تقویم رسمی محاسبات و اسناد برای دسته اصلی انتخاب‌شده در درختواره
+        protected async Task ChangeActiveRootCalendarTypeAsync(ChangeEventArgs e)
+        {
+            if (!CanManage || ActiveCategory == null || ActiveCategory.Level != 1) return;
+            string newCalType = e.Value?.ToString() ?? "Persian";
+
+            try
+            {
+                bool ok = await GeoService.UpdateMainCategoryCalendarTypeAsync(ActiveCategory.Id, newCalType, AdminState.CurrentOnlineAdmin?.Id);
+                if (ok)
+                {
+                    ActiveCategory.CalendarType = newCalType;
+                    if (OnCategoriesChanged.HasDelegate)
+                        await OnCategoriesChanged.InvokeAsync();
+
+                    string coloredTitle = $"<span style='color: #0d6efd; font-weight: 900;'>«{ActiveCategory.Title}»</span>";
+                    TriggerToast("Location", "AllowedLocation", "PCal_Loc_CategoryUpdatedLog", new object[] { coloredTitle }, false);
+                }
+            }
+            catch (Exception ex)
+            {
+                await ErrorLogger.LogBackendErrorAsync("CategoryTreeModal.ChangeActiveRootCalendarTypeAsync", ex, AdminState.CurrentOnlineAdmin?.Id, AdminState.adminUsername, null, CurrentLanguage);
+            }
+        }
+
     }
 }

@@ -57,8 +57,7 @@ namespace sqlite_web.Components.Pages
         protected string ManualNoteInput { get; set; } = string.Empty;
 
         protected bool canEditPerm => AdminState.isCurrentUserSuperAdmin || (AdminState.CurrentOnlineAdmin?.CanEditEmployee ?? false);
-
-        // مقداردهی اولیه صفحه ماهنامه، احراز هویت ادمین و انتخاب کارمند هدف
+        // مقداردهی اولیه صفحه ماهنامه، احراز هویت ادمین و بارگذاری پرسنل محدوده شعبه مدیر
         protected override async Task OnInitializedAsync()
         {
             AdminState.OnChange += HandleStateChanged;
@@ -67,7 +66,10 @@ namespace sqlite_web.Components.Pages
             if (AdminState.IsAuthorized)
             {
                 await AdminState.LoadWorkSettingsAsync();
-                Employees = await PersonnelSvc.GetEmployeesAsync(onlyVisibleInKiosk: false);
+                Employees = await PersonnelSvc.GetEmployeesAsync(
+                    onlyVisibleInKiosk: false,
+                    restrictedMainCategoryId: AdminState.CurrentAdminBranchId
+                );
 
                 if (InitialEmployeeId.HasValue && Employees.Any(e => e.Id == InitialEmployeeId.Value))
                 {
@@ -77,9 +79,31 @@ namespace sqlite_web.Components.Pages
                 {
                     SelectedEmployeeId = Employees.First().Id;
                 }
+
+                // تنظیم تقویم رسمی ماهنامه بر اساس دسته اصلی (شعبه) کارمند انتخاب‌شده
+                SyncCalendarWithSelectedEmployee();
             }
         }
+        // همگام‌سازی خودکار نوع تقویم ماهنامه با تقویم رسمی دسته اصلی کارمند انتخاب‌شده
+        protected void SyncCalendarWithSelectedEmployee()
+        {
+            if (CalendarManager == null) CalendarManager = new sqlite_web.Components.Models.Calendar.PCalendar();
+            var emp = Employees.FirstOrDefault(e => e.Id == SelectedEmployeeId);
+            if (emp != null)
+            {
+                string prevCal = CalendarManager.CalendarType;
+                CalendarManager.CalendarType = PersonnelSvc.GetEmployeeOfficialCalendarType(emp);
 
+                // تنظیم سال و ماه جاری در تقویم جدید در صورت تفاوت تقویم کارمند با حالت قبلی
+                if (prevCal != CalendarManager.CalendarType || string.IsNullOrEmpty(SelectedYear) || string.IsNullOrEmpty(SelectedMonth))
+                {
+                    CalendarManager.SyncFormCalendarFields(DateTime.Today, DateTime.Today);
+                    SelectedYear = CalendarManager.ManualInYear ?? string.Empty;
+                    SelectedMonth = CalendarManager.ManualInMonth ?? string.Empty;
+                    ClampSelectedPeriodToEmployeeHireDate();
+                }
+            }
+        }
         // محاسبه استایل گرادیان درصدی ردیف بر اساس سهم ساعت موظفی، اضافه‌کاری و غیبت/کسری
         protected string GetRowPercentageGradientStyle(PersonnelService.MonthlyDaySheetItem d)
         {
@@ -175,30 +199,52 @@ namespace sqlite_web.Components.Pages
 
             ClampSelectedPeriodToEmployeeHireDate();
         }
-        // همگام‌سازی زبان و تقویم، بازیابی آخرین ماه کاری ادمین و بارگذاری جدول ماهنامه
+        // همگام‌سازی زبان نمایشی کاربر، اعمال تقویم رسمی دسته اصلی کارمند و بارگذاری جدول ماهنامه
         protected override async Task OnAfterRenderAsync(bool firstRender)
         {
             if (firstRender)
             {
+                // بازیابی کد زبان ذخیره‌شده کاربر از حافظه رمزنگاری‌شده مرورگر
                 await LoadStoredLanguageAndCalendarAsync();
                 if (CalendarManager != null)
                 {
                     CalendarManager.CurrentLanguage = CurrentLanguage;
                 }
 
+                // تنظیم تقویم رسمی صفحه بر اساس دسته اصلی (شعبه) کارمند انتخاب‌شده
+                SyncCalendarWithSelectedEmployee();
+
+                // بازیابی آخرین سال و ماه انتخاب‌شده مدیر یا تاریخ آخرین حضور کارمند
                 await InitializePeriodForAdminAsync();
+
+                // تضمین انطباق مجدد تقویم پس از مقداردهی دوره زمانی ماهنامه
+                SyncCalendarWithSelectedEmployee();
+
+                // واکشی و محاسبه کامل ردیف‌های ماهنامه از سرویس پرسنل
+                await LoadMonthlySheetAsync();
+
+                // بازرندر رابط کاربری جهت نمایش داده‌های بارگذاری‌شده
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+
+        // واکنش لحظه‌ای به تغییر وضعیت نشست یا زبان نمایشی سیستم
+        private async void HandleStateChanged()
+        {
+            string prevLang = CurrentLanguage;
+            await LoadStoredLanguageAndCalendarAsync();
+            if (CalendarManager != null)
+            {
+                CalendarManager.CurrentLanguage = CurrentLanguage;
+            }
+            if (prevLang != CurrentLanguage)
+            {
+                SyncCalendarWithSelectedEmployee();
                 await LoadMonthlySheetAsync();
                 await InvokeAsync(StateHasChanged);
             }
         }
 
-        private async void HandleStateChanged()
-        {
-            await LoadStoredLanguageAndCalendarAsync();
-            if (CalendarManager != null) CalendarManager.CurrentLanguage = CurrentLanguage;
-            await LoadMonthlySheetAsync();
-            await InvokeAsync(StateHasChanged);
-        }
 
         public void Dispose()
         {

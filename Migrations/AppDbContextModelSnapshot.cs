@@ -23,6 +23,9 @@ namespace sqlite_web.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("AssignedMainCategoryId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("CanAddEmployee")
                         .HasColumnType("INTEGER");
 
@@ -533,6 +536,11 @@ namespace sqlite_web.Migrations
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("CalendarType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
 
                     b.Property<int>("Level")
                         .HasColumnType("INTEGER");

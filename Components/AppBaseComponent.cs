@@ -6,12 +6,11 @@ using sqlite_web.Components.Models.Calendar;
 using sqlite_web.Services;
 using System;
 using System.Collections.Generic;
-using System.Threading;
 using System.Threading.Tasks;
 
 namespace sqlite_web.Components
 {
-    // کلاس پایه مشترک تمام صفحات و ماژول‌ها جهت مدیریت زبان، تقویم، اعلان‌ها و پایش زنده امنیت نشست
+    // کلاس پایه مشترک تمام صفحات و ماژول‌ها جهت مدیریت زبان، تقویم، اعلان‌ها و همگام‌سازی وضعیت نشست
     public class AppBaseComponent : ComponentBase, IAsyncDisposable
     {
         // تزریق حافظه رمزنگاری‌شده مرورگر جهت ذخیره و بازیابی تنظیمات کلاینت
@@ -29,17 +28,15 @@ namespace sqlite_web.Components
         // نگهداری کد زبان فعال رابط کاربری
         protected string CurrentLanguage { get; set; } = "fa";
 
-        // منابع مدیریت تایمر پس‌زمینه پایش اعتبار نشست در تب‌های باز
-        private CancellationTokenSource? _sessionWatchCts;
+        // نگهداری آخرین وضعیت احراز هویت برای تشخیص تغییر واقعی سشن
         private bool _lastKnownAuthState = false;
 
-        // راه‌اندازی شنوندگان تغییر مسیر، تغییر وضعیت نشست و تایمر پایش زنده در لحظه ایجاد کامپوننت
+        // راه‌اندازی شنوندگان تغییر مسیر و تغییر وضعیت نشست در لحظه ایجاد کامپوننت
         protected override void OnInitialized()
         {
             _lastKnownAuthState = BaseAdminState.IsAuthorized;
             BaseNavManager.LocationChanged += OnBaseLocationChanged;
             BaseAdminState.OnChange += OnBaseAdminStateChanged;
-            StartSessionWatchdog();
         }
 
         // پایش اعتبار نشست بلافاصله پس از جابه‌جایی صفحه یا باز کردن مستقیم لینک
@@ -52,26 +49,6 @@ namespace sqlite_web.Components
         private async void OnBaseAdminStateChanged()
         {
             await InvokeAsync(StateHasChanged);
-        }
-
-        // راه‌اندازی حلقه سبک پایش هر ۳ ثانیه یک‌بار جهت قفل آنی سایر تب‌ها هنگام خروج مدیر
-        private void StartSessionWatchdog()
-        {
-            _sessionWatchCts = new CancellationTokenSource();
-            var token = _sessionWatchCts.Token;
-
-            _ = Task.Run(async () =>
-            {
-                using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
-                try
-                {
-                    while (!token.IsCancellationRequested && await timer.WaitForNextTickAsync(token))
-                    {
-                        await InvokeAsync(ValidateSessionAcrossTabsAsync);
-                    }
-                }
-                catch (OperationCanceledException) { }
-            }, token);
         }
 
         // راستی‌آزمایی زنده توکن نشست از دیتابیس و قفل یا هدایت خودکار صفحه در صورت ابطال نشست
@@ -200,17 +177,11 @@ namespace sqlite_web.Components
         // صف زنده اعلان‌های باز در صفحه
         protected List<ToastItemModel> ActiveToastList { get; set; } = new();
 
-        // آزادسازی تایمر پایش نشست و شنوندگان رویداد هنگام خروج از کامپوننت
+        // آزادسازی شنوندگان رویداد هنگام خروج یا بسته شدن کامپوننت
         public virtual ValueTask DisposeAsync()
         {
             BaseNavManager.LocationChanged -= OnBaseLocationChanged;
             BaseAdminState.OnChange -= OnBaseAdminStateChanged;
-            if (_sessionWatchCts != null)
-            {
-                _sessionWatchCts.Cancel();
-                _sessionWatchCts.Dispose();
-                _sessionWatchCts = null;
-            }
             return ValueTask.CompletedTask;
         }
     }

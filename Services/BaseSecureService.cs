@@ -19,7 +19,9 @@ namespace sqlite_web.Services
         DeleteEmployee,     // مجوز حذف پرسنل یا حذف تردد
         ViewLocationMap,    // مجوز مشاهده نقشه و موقعیت مکانی
         ManageLocations,    // مجوز مدیریت مکان‌ها و دسته‌بندی‌ها
-        SuperAdminOnly      // انحصاری مدیر ارشد سیستم (SuperAdmin)
+        SuperAdminOnly,      // انحصاری مدیر ارشد سیستم (SuperAdmin)
+    RootSuperAdminOnly  // انحصاری سوپر ادمین ریشه (دارای دسترسی به کل دسته‌های اصلی)
+
     }
 
     // کلاس پایه مرکزی جهت اسکوپ دیتابیس، بررسی سطوح دسترسی، ثبت اعلان‌ها و ثبت خطاها در کل سرویس‌ها
@@ -40,7 +42,7 @@ namespace sqlite_web.Services
             _errorLogger = errorLogger;
         }
 
-        // متد مرکزی بررسی اصالت نشست، عدم مسدودی و سطح دسترسی ادمین در دیتابیس
+        // بررسی اصالت نشست، وضعیت اعتبار حساب و تطابق مجوز مدیر با سطح دسترسی مورد نیاز
         protected async Task<AdminUser?> AuthorizeAdminAsync(
             AppDbContext db,
             int? adminId,
@@ -53,18 +55,27 @@ namespace sqlite_web.Services
                 .AsNoTracking()
                 .FirstOrDefaultAsync(a => a.Id == adminId.Value);
 
-            // رد درخواست در صورت نبود ادمین، فریز بودن حساب، توقف توکن یا منقضی شدن نشست
+            // عدم پذیرش درخواست برای حساب‌های مسدود، توکن‌های ابطال‌شده یا نشست‌های منقضی
             if (admin == null || admin.IsFrozen || admin.IsTokenStopped)
                 return null;
 
             if (admin.TokenExpireTime.HasValue && admin.TokenExpireTime.Value <= DateTime.Now)
                 return null;
 
-            // سوپر ادمین به تمامی بخش‌های سیستم دسترسی کامل دارد
+            // تفکیک دسترسی سوپر ادمین ریشه (تمام دسته‌های اصلی) از سوپر ادمین شعبه (یک دسته اصلی)
             if (admin.IsSuperAdmin)
-                return admin;
+            {
+                if (requiredPermission == AdminPermissionType.RootSuperAdminOnly)
+                    return admin.AssignedMainCategoryId == null ? admin : null;
 
-            // بررسی مجوز اختصاصی هر عملیات برای مدیران عادی
+                return admin;
+            }
+
+            // محدودسازی مدیران فاقد مجوز مدیریتی (اپراتورهای کیوسک) از اجرای عملیات پنل مدیریت
+            if (admin.IsKioskOnlyAdmin)
+                return null;
+
+            // تطبیق مجوز عملیاتی مدیر با سطح دسترسی درخواستی
             bool isAllowed = requiredPermission switch
             {
                 AdminPermissionType.AnyAuthorizedAdmin => true,
@@ -74,11 +85,30 @@ namespace sqlite_web.Services
                 AdminPermissionType.ViewLocationMap => admin.CanViewLocationMap,
                 AdminPermissionType.ManageLocations => admin.CanManageLocations,
                 AdminPermissionType.SuperAdminOnly => false,
+                AdminPermissionType.RootSuperAdminOnly => false,
                 _ => false
             };
 
             return isAllowed ? admin : null;
         }
+
+        // بررسی مجاز بودن دسترسی مدیر به داده‌ها و عملیات یک دسته اصلی (شعبه) مشخص
+        protected bool CanAdminAccessBranch(AdminUser? admin, int? targetMainCategoryId)
+        {
+            if (admin == null)
+                return false;
+
+            // سوپر ادمین ریشه به تمامی دسته‌های اصلی سیستم دسترسی کامل دارد
+            if (admin.IsSuperAdmin && admin.AssignedMainCategoryId == null)
+                return true;
+
+            // سایر مدیران و سوپر ادمین‌های شعبه تنها به دسته اصلی اختصاص‌یافته به خود مجاز هستند
+            if (!admin.AssignedMainCategoryId.HasValue)
+                return false;
+
+            return targetMainCategoryId == admin.AssignedMainCategoryId.Value;
+        }
+
 
         // متد کمکی برای اجرای ایزوله عملیات دیتابیسی همراه با کنترل دسترسی و ثبت خودکار خطا در سرور
         protected async Task<(bool Authorized, TResult? Data)> ExecuteAuthorizedAsync<TResult>(

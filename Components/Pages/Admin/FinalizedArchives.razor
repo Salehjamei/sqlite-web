@@ -1,0 +1,197 @@
+﻿@page "/admin/finalized-archives"
+@rendermode InteractiveServer
+@namespace sqlite_web.Components.Pages.Admin
+@using sqlite_web.Services
+@using sqlite_web.Components.Modules
+@inherits sqlite_web.Components.AppBaseComponent
+
+@{
+    bool isRtl = CurrentLanguage == "fa" || CurrentLanguage == "ar";
+}
+
+<div class="container-fluid mt-2 modal-animation-fade" dir="@(isRtl ? "rtl" : "ltr")" style="text-align: @(isRtl ? "right" : "left"); font-family: Tahoma; max-width: 100%; padding: 0 12px;">
+
+    @if (AdminState.IsChecked && (!AdminState.IsAuthorized || AdminState.isKioskOnlyAdmin))
+    {
+        <div class="alert alert-danger text-center fw-bold p-3 my-3 shadow-sm">
+            @CalendarManager.Translate("PCal_AdminModal_AccessDeniedError")
+        </div>
+    }
+    else if (AdminState.IsChecked && AdminState.IsAuthorized)
+    {
+        @* نوار عنوان صفحه و دکمه بازگشت *@
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-2.5 gap-2">
+            <h5 class="m-0 fw-bold text-dark" style="font-size: 14.5px;">
+                📌 @CalendarManager.Translate("PCal_Archives_PageTitle")
+                <span class="badge bg-dark text-warning font-monospace ms-1">@FilteredArchives.Count()</span>
+            </h5>
+
+            <button type="button" class="btn btn-sm btn-outline-secondary fw-bold px-3" style="font-size: 11px;" @onclick="ResetFilters">
+                🔄 @CalendarManager.Translate("PCal_Notif_ResetFiltersBtn")
+            </button>
+        </div>
+
+        @* نوار فیلترهای ترکیبی: مدیر ثبت‌کننده، نوع تقویم، سال، ماه و جستجوی پرسنل *@
+        <div class="card shadow-sm border-0 mb-3" style="border-radius: 8px;">
+            <div class="card-body p-2.5 bg-light">
+                <div class="row g-2 align-items-end">
+                    @* جستجوی متنی نام کارمند، کد ملی یا شعبه *@
+                    <div class="col-lg-3 col-md-6 col-12">
+                        <label class="form-label text-muted small fw-bold mb-1" style="font-size: 10.5px;">🔍 @CalendarManager.Translate("Search"):</label>
+                        <input type="text"
+                               class="form-control form-control-sm fw-bold"
+                               placeholder="@CalendarManager.Translate("SearchBar")"
+                               @bind="SearchQuery"
+                               @bind:event="oninput"
+                               style="font-size: 11.5px;" />
+                    </div>
+
+                    @* فیلتر بر اساس مدیر ثبت‌کننده سند *@
+                    <div class="col-lg-3 col-md-6 col-6">
+                        <label class="form-label text-muted small fw-bold mb-1" style="font-size: 10.5px;">👤 @CalendarManager.Translate("PCal_Archives_FilterAdmin")</label>
+                        <select class="form-select form-select-sm fw-bold" @bind="FilterAdminId" style="font-size: 11.5px;">
+                            <option value="0">-- @CalendarManager.Translate("PCal_Common_All") --</option>
+                            @foreach (var adm in DistinctApproverAdmins)
+                            {
+                                <option value="@adm.Id">@adm.Username</option>
+                            }
+                        </select>
+                    </div>
+
+                    @* فیلتر بر اساس نوع تقویم ثبت‌شده روی سند *@
+                    <div class="col-lg-2 col-md-4 col-6">
+                        <label class="form-label text-muted small fw-bold mb-1" style="font-size: 10.5px;">📅 @CalendarManager.Translate("PCal_Archives_FilterCalendar")</label>
+                        <select class="form-select form-select-sm fw-bold"
+                                value="@FilterCalendarType"
+                                @onchange='(e) => { FilterCalendarType = e.Value?.ToString() ?? "ALL"; FilterYear = 0; FilterMonth = 0; }'
+                                style="font-size: 11.5px;">
+                            <option value="ALL">-- @CalendarManager.Translate("PCal_Common_All") --</option>
+                            <option value="Persian">@CalendarManager.Translate("PCal_CalType_Persian")</option>
+                            <option value="Gregorian">@CalendarManager.Translate("PCal_CalType_Gregorian")</option>
+                            <option value="Hijri">@CalendarManager.Translate("PCal_CalType_Hijri")</option>
+                            <option value="Turkish">@CalendarManager.Translate("PCal_CalType_Turkish")</option>
+                        </select>
+                    </div>
+
+                    @* فیلتر بر اساس سال ثبت‌شده *@
+                    <div class="col-lg-2 col-md-4 col-6">
+                        <label class="form-label text-muted small fw-bold mb-1" style="font-size: 10.5px;">📆 Year:</label>
+                        <select class="form-select form-select-sm fw-bold text-center font-monospace"
+                                value="@FilterYear"
+                                @onchange='(e) => { FilterYear = int.TryParse(e.Value?.ToString(), out int y) ? y : 0; FilterMonth = 0; }'
+                                style="font-size: 11.5px;">
+                            <option value="0">-- @CalendarManager.Translate("PCal_Common_All") --</option>
+                            @foreach (var y in DistinctYears)
+                            {
+                                <option value="@y">@y</option>
+                            }
+                        </select>
+                    </div>
+
+                    @* فیلتر بر اساس ماه ثبت‌شده با نام ماه در همان تقویم *@
+                    <div class="col-lg-2 col-md-4 col-6">
+                        <label class="form-label text-muted small fw-bold mb-1" style="font-size: 10.5px;">🗓️ Month:</label>
+                        <select class="form-select form-select-sm fw-bold text-center"
+                                @bind="FilterMonth"
+                                style="font-size: 11.5px;">
+                            <option value="0">-- @CalendarManager.Translate("PCal_Common_All") --</option>
+                            @foreach (var m in DistinctMonths)
+                            {
+                                <option value="@m.Month">@m.Label</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @* جدول جامع اسناد قطعی ثبت‌شده *@
+        <div class="card shadow-sm border-0 mb-4" style="border-radius: 8px; overflow: hidden;">
+            <div class="table-responsive admin-table-scroll-box">
+                <table class="table table-bordered table-hover text-center align-middle m-0 table-sm" style="background-color: #ffffff; font-size: 12px;">
+                    <thead class="table-dark sticky-top" style="z-index: 5;">
+                        <tr>
+                            <th style="text-align: @(isRtl ? "right" : "left"); padding-inline-start: 12px;">@CalendarManager.Translate("ThName")</th>
+                            <th>@CalendarManager.Translate("PCal_Profile_ActivityPlaceLabel")</th>
+                            <th>@CalendarManager.Translate("PCal_AdminPanel_SelectMonthLabel")</th>
+                            <th>@CalendarManager.Translate("PCal_Archives_FilterCalendar")</th>
+                            <th>@CalendarManager.Translate("PCal_AdminPanel_RegularLabel")</th>
+                            <th>@CalendarManager.Translate("PCal_AdminPanel_OvertimeLabel")</th>
+                            <th>@CalendarManager.Translate("PCal_Archives_FilterAdmin")</th>
+                            <th style="width: 125px;">@CalendarManager.Translate("ThActions")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (FilteredArchives.Any())
+                        {
+                            @foreach (var item in FilteredArchives)
+                            {
+                                <tr>
+                                    @* نام کارمند و کد ملی با قابلیت باز کردن پروفایل *@
+                                    <td style="text-align: @(isRtl ? "right" : "left"); padding-inline-start: 12px; cursor: pointer;"
+                                        @onclick='() => OpenEntityProfile("Employee", item.EmployeeId)'>
+                                        <div class="fw-bold text-primary" style="text-decoration: underline;">@item.EmployeeFullName</div>
+                                        <small class="text-muted font-monospace">@item.EmployeePersonnelCode</small>
+                                    </td>
+
+                                    @* شعبه و دسته‌بندی سازمانی *@
+                                    <td class="small text-dark fw-bold">@item.BranchPath</td>
+
+                                    @* نام ماه و سال سند بر اساس تقویم ثبت‌شده *@
+                                    <td>
+                                        <span class="badge bg-dark text-warning px-2.5 py-1 fw-bold" style="font-size: 11px;">
+                                            @FormatArchiveMonthAndYear(item)
+                                        </span>
+                                    </td>
+
+                                    @* نوع تقویم ثبت‌شده روی سند *@
+                                    <td>
+                                        <span class="badge bg-info text-dark fw-bold" style="font-size: 10.5px;">
+                                            @GetCalendarTypeTitle(item.CalendarType)
+                                        </span>
+                                    </td>
+
+                                    @* ساعات موظفی قفل‌شده *@
+                                    <td class="fw-bold text-primary font-monospace" dir="ltr">@item.RegularFormatted</td>
+
+                                    @* اضافه‌کاری تاییدشده قفل‌شده *@
+                                    <td class="fw-bold text-warning font-monospace" dir="ltr">@item.OvertimeFormatted</td>
+
+                                    @* مدیر ثبت‌کننده سند با قابلیت مشاهده پروفایل *@
+                                    <td style="cursor: pointer;" @onclick='() => OpenEntityProfile("Admin", item.ApprovedByAdminId)'>
+                                        <span class="badge bg-secondary text-white px-2 py-1" style="font-size: 10.5px;">
+                                            👤 @item.ApprovedByAdminUsername
+                                        </span>
+                                    </td>
+
+                                    @* دکمه باز کردن مستقیم سند قطعی *@
+                                    <td>
+                                        <button type="button"
+                                                class="btn btn-xs btn-success fw-bold px-2.5 py-1"
+                                                style="font-size: 11px;"
+                                                @onclick="() => OpenFinalizedDocument(item)">
+                                            📂 @CalendarManager.Translate("PCal_Archives_OpenDocBtn")
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                        else
+                        {
+                            <tr>
+                                <td colspan="8" class="text-muted py-4 fw-bold">
+                                    @CalendarManager.Translate("PCal_Archives_NoRecords")
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+@* ماژول نمایش پروفایل شیشه‌ای کارمند یا مدیر ثبت‌کننده *@
+<ProfileModal @bind-Show="ShowProfileModal"
+              TargetType="@ProfileTargetType"
+              TargetId="@ProfileTargetId" />

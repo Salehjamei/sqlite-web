@@ -87,6 +87,14 @@
                                                 @onclick='() => NavigateToPage("/admin/locations")'>
                                             📍 @CalendarManager.Translate("PCal_Loc_NavBtn")
                                         </button>
+                                        @* گزینه بایگانی اسناد قطعی ثبت‌شده در منوی کشویی *@
+                                        <button type="button"
+                                                class="btn-modern w-100 justify-content-start @(ActivePage == "finalized-archives" ? "btn-modern-success active-custom" : "btn-modern-secondary")"
+                                                style="font-size: 11px; padding: 6px 10px;"
+                                                @onclick='() => NavigateToPage("/admin/finalized-archives")'>
+                                            📌 @CalendarManager.Translate("PCal_Archives_NavBtn")
+                                        </button>
+
 
                                         @* گزینه سوم زیرمنو: صفحه تاریخچه و مدیریت اعلانات سیستم *@
                                         <button type="button"
@@ -95,6 +103,7 @@
                                                 @onclick='() => NavigateToPage("/admin/notifications")'>
                                             🔔 @CalendarManager.Translate("PCal_AdminNotif_ModalTitle")
                                         </button>
+
                                     </div>
                                 }
                             </div>

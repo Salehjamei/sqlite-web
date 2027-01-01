@@ -431,27 +431,7 @@ namespace sqlite_web.Components.Pages
             }
             await InvokeAsync(StateHasChanged);
         }
-        // واکشی اطلاعات پرسنل، دسته‌بندی‌ها، سوابق تردد و لیست مدیران
-        private async Task RefreshDataAsync()
-        {
-            try
-            {
-                employees = await PersonnelSvc.GetEmployeesAsync(onlyVisibleInKiosk: false);
-                allAttendances = await PersonnelSvc.GetAllAttendancesAsync();
-                allCategories = await PersonnelSvc.GetAllCategoriesAsync();
-                await AdminState.LoadAdminsDataAsync();
-
-                if (selectedEmployee != null && selectedEmployee.Id > 0)
-                {
-                    LoadAvailableMonths(selectedEmployee.Id);
-                    CalculateFilteredHours(selectedEmployee.Id);
-                }
-            }
-            catch (Exception ex)
-            {
-                await ErrorLogger.LogBackendErrorAsync("AdminPanel.RefreshDataAsync", ex, AdminState.CurrentOnlineAdmin?.Id, AdminState.adminUsername, null, CurrentLanguage);
-            }
-        }
+      
         // باز کردن مودال ثبت کارمند جدید همراه با مقداردهی پیش‌فرض تاریخ شروع به کار به تاریخ روز جاری
         public void OpenAddEmployeeModal()
         {
@@ -679,8 +659,49 @@ namespace sqlite_web.Components.Pages
             }
         }
 
+        // واکشی اطلاعات پرسنل، دسته‌بندی‌ها و سوابق تردد متناسب با محدوده شعبه مدیر آنلاین
+        private async Task RefreshDataAsync()
+        {
+            try
+            {
+                // استخراج شناسه شعبه اختصاصی مدیر در صورت محدود بودن حساب به یک دسته اصلی
+                int? branchId = AdminState.CurrentAdminBranchId;
 
-        // مقداردهی اولیه فیلدهای فرم برای ویرایش اطلاعات یک کارمند مشخص
+                // بارگذاری فهرست پرسنل و دسته‌بندی‌های مجاز در محدوده دسترسی مدیر
+                employees = await PersonnelSvc.GetEmployeesAsync(onlyVisibleInKiosk: false, restrictedMainCategoryId: branchId);
+                allAttendances = await PersonnelSvc.GetAllAttendancesAsync();
+                allCategories = await PersonnelSvc.GetAllCategoriesAsync(branchId);
+                await AdminState.LoadAdminsDataAsync();
+
+                // بازمحاسبه آمار کارکرد کارمند انتخاب‌شده با تقویم رسمی شعبه او
+                if (selectedEmployee != null && selectedEmployee.Id > 0)
+                {
+                    if (CalendarManager != null)
+                        CalendarManager.CalendarType = PersonnelSvc.GetEmployeeOfficialCalendarType(selectedEmployee, allCategories);
+
+                    LoadAvailableMonths(selectedEmployee.Id);
+                    CalculateFilteredHours(selectedEmployee.Id);
+                }
+            }
+            catch (Exception ex)
+            {
+                await ErrorLogger.LogBackendErrorAsync("AdminPanel.RefreshDataAsync", ex, AdminState.CurrentOnlineAdmin?.Id, AdminState.adminUsername, null, CurrentLanguage);
+            }
+        }
+
+        // باز کردن پنجره کارنامه تفکیکی و همگام‌سازی تقویم با تقویم رسمی دسته اصلی کارمند
+        protected void OpenReportModal(Employee emp)
+        {
+            selectedEmployee = emp;
+            if (CalendarManager == null) CalendarManager = new sqlite_web.Components.Models.Calendar.PCalendar();
+            CalendarManager.CalendarType = PersonnelSvc.GetEmployeeOfficialCalendarType(emp, allCategories);
+            SelectedMonthFilter = "ALL";
+            showModal = true;
+            LoadAvailableMonths(emp.Id);
+            CalculateFilteredHours(emp.Id);
+        }
+
+        // مقداردهی اولیه فرم ویرایش کارمند همراه با تنظیم تقویم رسمی شعبه او برای تاریخ شروع همکاری
         protected void StartEmpEdit(Employee emp)
         {
             ActiveMobileDropdownId = null;
@@ -688,7 +709,7 @@ namespace sqlite_web.Components.Pages
             isEmpEditMode = true;
             _editingEmployeeId = emp.Id;
 
-            // بارگذاری مقادیر فعلی کارمند درون متغیرهای فرم
+            // بارگذاری مشخصات هویتی و دسته‌بندی سه‌سطحی کارمند در فیلدهای فرم
             newEmpName = emp.FullName ?? string.Empty;
             newEmpCode = emp.PersonnelCode ?? string.Empty;
             newEmpPhone = emp.Phone ?? string.Empty;
@@ -698,15 +719,20 @@ namespace sqlite_web.Components.Pages
             newEmpSub1CatId = emp.SubCategory1Id ?? 0;
             newEmpSub2CatId = emp.SubCategory2Id ?? 0;
             empHireDateError = string.Empty;
+
+            // همگام‌سازی تاریخ شروع به کار با تقویم رسمی دسته اصلی کارمند
             if (CalendarManager == null) CalendarManager = new sqlite_web.Components.Models.Calendar.PCalendar();
+            CalendarManager.CalendarType = PersonnelSvc.GetEmployeeOfficialCalendarType(emp, allCategories);
             DateTime initialHire = emp.HireDate.Year > 1900 ? emp.HireDate : DateTime.Today;
             CalendarManager.SyncFormCalendarFields(initialHire, initialHire);
             empHireYear = CalendarManager.ManualInYear ?? string.Empty;
             empHireMonth = CalendarManager.ManualInMonth ?? string.Empty;
             empHireDay = CalendarManager.ManualInDay ?? string.Empty;
-            // نمایش پنجره مودال فرم
+
             showEmpFormModal = true;
         }
+
+
         // بازنشانی و پاکسازی کامل متغیرهای فرم ثبت و ویرایش کارمند
         protected void CancelEmpEdit()
         {
@@ -1160,13 +1186,7 @@ namespace sqlite_web.Components.Pages
             await InvokeAsync(StateHasChanged);
         }
 
-        protected void OpenReportModal(Employee emp)
-        {
-            selectedEmployee = emp;
-            showModal = true;
-            LoadAvailableMonths(emp.Id);
-            CalculateFilteredHours(emp.Id);
-        }
+  
 
         protected void TriggerDeleteTimeRecord(Attendance att)
         {

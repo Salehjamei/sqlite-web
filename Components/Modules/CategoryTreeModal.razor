@@ -44,9 +44,9 @@
             <div class="p-3">
                 @* نوار ابزار بالایی: افزودن دسته جدید، مسیر انتخاب‌شده و جستجوی زنده درختی *@
                 <div class="ctm-glass-toolbar p-2.5 mb-3 d-flex flex-column gap-2">
-                    @if (CanManage)
+                    @if (AdminState.isRootSuperAdmin)
                     {
-                        @* ردیف اول: افزودن دسته اصلی جدید در بالاترین نقطه مودال *@
+                        @* ردیف اول: افزودن دسته اصلی جدید در بالاترین نقطه مودال (انحصاری سوپر ادمین ریشه) *@
                         <div class="d-flex align-items-center gap-1.5">
                             <input type="text"
                                    class="form-control form-control-sm fw-bold ctm-glass-input"
@@ -61,7 +61,7 @@
                         </div>
                     }
 
-                    @* ردیف دوم: نمایش مسیر انتخاب‌شده و افزودن زیرمجموعه مستقیم برای دسته فعال *@
+                    @* ردیف دوم: نمایش مسیر انتخاب‌شده، تغییر تقویم شعبه و افزودن زیرمجموعه مستقیم برای دسته فعال *@
                     @if (ActiveCategory != null)
                     {
                         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-1.5 border-top border-white">
@@ -88,6 +88,23 @@
                                 </div>
                             }
                         </div>
+
+                        @* انتخابگر تقویم رسمی محاسبات و اسناد در صورت انتخاب یک دسته اصلی (سطح ۱) *@
+                        @if (CanManage && ActiveCategory.Level == 1)
+                        {
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-1.5 border-top border-white">
+                                <span class="small fw-bold text-primary">📅 @CalendarManager.Translate("PCal_Loc_CalendarTypeLabel")</span>
+                                <select class="form-select form-select-sm fw-bold ctm-glass-input"
+                                        style="max-width: 210px;"
+                                        value="@(ActiveCategory.CalendarType ?? "Persian")"
+                                        @onchange="ChangeActiveRootCalendarTypeAsync">
+                                    <option value="Persian">@CalendarManager.Translate("PCal_CalType_Persian")</option>
+                                    <option value="Gregorian">@CalendarManager.Translate("PCal_CalType_Gregorian")</option>
+                                    <option value="Hijri">@CalendarManager.Translate("PCal_CalType_Hijri")</option>
+                                    <option value="Turkish">@CalendarManager.Translate("PCal_CalType_Turkish")</option>
+                                </select>
+                            </div>
+                        }
                     }
 
                     @* ردیف سوم: کادر جستجوی زنده در درختواره همراه با نمایش والد و فرزندان *@
@@ -141,7 +158,10 @@
                                 {
                                     <div class="d-flex align-items-center" style="gap: 5px;" @onclick:stopPropagation>
                                         <button type="button" class="btn btn-outline-warning text-dark ctm-mini-btn" @onclick="() => StartEditNode(root)">✏️</button>
-                                        <button type="button" class="btn btn-outline-danger ctm-mini-btn" @onclick="() => DeleteNodeAsync(root)">🗑️</button>
+                                        @if (AdminState.isRootSuperAdmin)
+                                        {
+                                            <button type="button" class="btn btn-outline-danger ctm-mini-btn" @onclick="() => DeleteNodeAsync(root)">🗑️</button>
+                                        }
                                     </div>
                                 }
                             </div>

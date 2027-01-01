@@ -282,5 +282,103 @@ namespace sqlite_web.Services
 
             return authorized && success;
         }
+        // مدل نمایشی یک سند قطعی ثبت‌شده در جدول بایگانی اسناد
+        public class FinalizedArchiveRowDto
+        {
+            public int ArchiveId { get; set; }
+            public int EmployeeId { get; set; }
+            public string EmployeeFullName { get; set; } = string.Empty;
+            public string EmployeePersonnelCode { get; set; } = string.Empty;
+            public string BranchPath { get; set; } = "-";
+            public int? MainCategoryId { get; set; }
+            public int TargetYear { get; set; }
+            public int TargetMonth { get; set; }
+            public string CalendarType { get; set; } = "Persian";
+            public int TotalRegularMinutes { get; set; }
+            public int TotalOvertimeMinutes { get; set; }
+            public int TotalDeductionMinutes { get; set; }
+            public int WorkedDaysCount { get; set; }
+            public int ExpectedWorkingDaysCount { get; set; }
+            public int? ApprovedByAdminId { get; set; }
+            public string ApprovedByAdminUsername { get; set; } = "-";
+            public string? ArchiveNote { get; set; }
+            public DateTime UpdatedAt { get; set; }
+
+            public string RegularFormatted => $"{TotalRegularMinutes / 60:00}:{TotalRegularMinutes % 60:00}";
+            public string OvertimeFormatted => $"{TotalOvertimeMinutes / 60:00}:{TotalOvertimeMinutes % 60:00}";
+            public string DeductionFormatted => TotalDeductionMinutes > 0 ? $"{TotalDeductionMinutes / 60:00}:{TotalDeductionMinutes % 60:00}" : "-";
+        }
+
+        // واکشی فهرست تمام اسناد قطعی ثبت‌شده همراه با نام کارمند، نام مدیر ثبت‌کننده و رعایت دسترسی شعبه
+        public async Task<List<FinalizedArchiveRowDto>> GetAllFinalizedArchivesAsync(int? actorAdminId)
+        {
+            var (authorized, list) = await ExecuteAuthorizedAsync(
+                actorAdminId,
+                AdminPermissionType.AnyAuthorizedAdmin,
+                async (db, actorAdmin) =>
+                {
+                    var archives = await db.MonthlyTimesheetArchives
+                        .Include(a => a.Employee)
+                            .ThenInclude(e => e!.MainCategory)
+                        .Include(a => a.Employee)
+                            .ThenInclude(e => e!.SubCategory1)
+                        .Include(a => a.Employee)
+                            .ThenInclude(e => e!.SubCategory2)
+                        .AsNoTracking()
+                        .OrderByDescending(a => a.UpdatedAt)
+                        .ToListAsync();
+
+                    var adminsMap = await db.Admins
+                        .AsNoTracking()
+                        .ToDictionaryAsync(a => a.Id, a => a.Username);
+
+                    var result = new List<FinalizedArchiveRowDto>();
+                    foreach (var arch in archives)
+                    {
+                        if (arch.Employee == null) continue;
+
+                        // اعمال محدودیت شعبه برای مدیران و سوپر ادمین‌های محدود به یک دسته اصلی
+                        if (!CanAdminAccessBranch(actorAdmin, arch.Employee.MainCategoryId))
+                            continue;
+
+                        var parts = new List<string>();
+                        if (arch.Employee.MainCategory != null) parts.Add(arch.Employee.MainCategory.Title);
+                        if (arch.Employee.SubCategory1 != null) parts.Add(arch.Employee.SubCategory1.Title);
+                        if (arch.Employee.SubCategory2 != null) parts.Add(arch.Employee.SubCategory2.Title);
+
+                        string adminName = (arch.ApprovedByAdminId.HasValue && adminsMap.TryGetValue(arch.ApprovedByAdminId.Value, out var uName))
+                            ? uName
+                            : (arch.ApprovedByAdminId.HasValue ? $"Admin #{arch.ApprovedByAdminId.Value}" : "-");
+
+                        result.Add(new FinalizedArchiveRowDto
+                        {
+                            ArchiveId = arch.Id,
+                            EmployeeId = arch.EmployeeId,
+                            EmployeeFullName = arch.Employee.FullName ?? "-",
+                            EmployeePersonnelCode = arch.Employee.PersonnelCode ?? "-",
+                            BranchPath = parts.Any() ? string.Join(" / ", parts) : "-",
+                            MainCategoryId = arch.Employee.MainCategoryId,
+                            TargetYear = arch.TargetYear,
+                            TargetMonth = arch.TargetMonth,
+                            CalendarType = string.IsNullOrWhiteSpace(arch.CalendarType) ? "Persian" : arch.CalendarType,
+                            TotalRegularMinutes = arch.TotalRegularMinutes,
+                            TotalOvertimeMinutes = arch.TotalOvertimeMinutes,
+                            TotalDeductionMinutes = arch.TotalDeductionMinutes,
+                            WorkedDaysCount = arch.WorkedDaysCount,
+                            ExpectedWorkingDaysCount = arch.ExpectedWorkingDaysCount,
+                            ApprovedByAdminId = arch.ApprovedByAdminId,
+                            ApprovedByAdminUsername = adminName,
+                            ArchiveNote = arch.ArchiveNote,
+                            UpdatedAt = arch.UpdatedAt
+                        });
+                    }
+
+                    return result;
+                },
+                sourceLocation: "EmployeeFinancialService.GetAllFinalizedArchivesAsync");
+
+            return authorized && list != null ? list : new List<FinalizedArchiveRowDto>();
+        }
+
     }
 }

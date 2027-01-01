@@ -29,6 +29,18 @@
         public string? CurrentToken { get; set; } // توکن فعلی و معتبر ادمین که در مرورگر ذخیره می‌شود
         public bool IsFrozen { get; set; } = false; // پرچم فریز/غیرفعال‌سازی موقت ادمین توسط سوپر ادمین
         public DateTime? TokenExpireTime { get; set; } // تاریخ و ساعت دقیق منقضی شدن خودکار توکن فعلی
-        public bool IsTokenStopped { get; set; } = false; // پرچم توکن متوقف شده (برای ابطال دستی سشن بدون حذف فیزیکی ادمین)
+        public bool IsTokenStopped { get; set; } = false; // پرچم توکن متوقف شده (برای ابطال دستی سشن بدون حذف فیزیکی ادمین
+        // شناسه دسته اصلی (شعبه) اختصاص‌داده‌شده به این مدیر (مقدار null برای سوپر ادمین ریشه یعنی دسترسی به همه شعب)
+        public int? AssignedMainCategoryId { get; set; }
+
+        // تشخیص اینکه آیا این مدیر فاقد هرگونه مجوز مدیریتی است و صرفاً اپراتور صفحه کیوسک می‌باشد
+        public bool IsKioskOnlyAdmin =>
+            !IsSuperAdmin &&
+            !CanAddEmployee &&
+            !CanEditEmployee &&
+            !CanDeleteEmployee &&
+            !CanViewLocationMap &&
+            !CanManageLocations;
+
     }
 }

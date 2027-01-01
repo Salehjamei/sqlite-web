@@ -84,7 +84,7 @@ namespace sqlite_web.Components.Pages
             SelectedSub2CatId = 0;
         }
 
-        // بررسی دسترسی امنیتی، بازیابی زبان و تقویم فعال و بارگذاری داده‌های اولیه کیوسک
+        // بررسی دسترسی امنیتی، بازیابی زبان، تنظیم فیلتر پیش‌فرض شعبه و بارگذاری داده‌های کیوسک
         protected override async Task OnAfterRenderAsync(bool firstRender)
         {
             if (firstRender)
@@ -94,7 +94,7 @@ namespace sqlite_web.Components.Pages
 
                 try
                 {
-                    // بازیابی زبان و نوع تقویم انتخاب‌شده از حافظه رمزنگاری‌شده مرورگر
+                    // بازیابی زبان و تنظیمات ذخیره‌شده از حافظه رمزنگاری‌شده مرورگر
                     await LoadStoredLanguageAndCalendarAsync();
 
                     if (CalendarManager != null)
@@ -119,6 +119,11 @@ namespace sqlite_web.Components.Pages
                         {
                             SelectedMainCatId = savedMainCat.Value;
                         }
+                        else if (AdminState.CurrentAdminBranchId.HasValue && MainCategoriesList.Any(c => c.Id == AdminState.CurrentAdminBranchId.Value))
+                        {
+                            // انتخاب پیش‌فرض شعبه اختصاصی مدیر آنلاین در اولین ورود به کیوسک با حفظ امکان تغییر
+                            SelectedMainCatId = AdminState.CurrentAdminBranchId.Value;
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -130,14 +135,15 @@ namespace sqlite_web.Components.Pages
             }
         }
 
-        // واکشی ایزوله پرسنل مجاز به نمایش در کیوسک، ترددها و دسته‌بندی‌ها از سرویس پرسنل
+        // واکشی ایزوله تمامی پرسنل مجاز به نمایش در کیوسک، ترددها و دسته‌بندی‌ها جهت پشتیبانی از تردد بین‌شعبه‌ای
         private async Task LoadData()
         {
             try
             {
-                employees = await PersonnelSvc.GetEmployeesAsync(onlyVisibleInKiosk: true);
+                // بارگذاری بدون محدودیت شعبه جهت امکان ثبت تردد پرسنل اعزامی از سایر شعب در کیوسک
+                employees = await PersonnelSvc.GetEmployeesAsync(onlyVisibleInKiosk: true, restrictedMainCategoryId: null);
                 allAttendances = await PersonnelSvc.GetAllAttendancesAsync();
-                allCategories = await PersonnelSvc.GetAllCategoriesAsync();
+                allCategories = await PersonnelSvc.GetAllCategoriesAsync(restrictedMainCategoryId: null);
 
                 // همگام‌سازی شیء کارمند باز در مودال در صورت به‌روزرسانی داده‌ها
                 if (selectedKioskEmployee != null)
@@ -158,6 +164,27 @@ namespace sqlite_web.Components.Pages
             }
         }
 
+
+        // باز کردن پنجره پروفایل و ثبت تردد کارمند همراه با تنظیم تقویم رسمی دسته اصلی او
+        private async Task OpenKioskEmployeeProfile(Employee emp)
+        {
+            if (!await ValidateSessionAcrossTabsAsync())
+            {
+                CloseKioskEmployeeProfile();
+                return;
+            }
+            if (!isAnyAdminLoggedIn || emp == null || emp.IsHiddenFromKiosk) return;
+
+            // همگام‌سازی تقویم نمایشی پروفایل کیوسک با تقویم رسمی شعبه کارمند انتخاب‌شده
+            if (CalendarManager == null) CalendarManager = new sqlite_web.Components.Models.Calendar.PCalendar();
+            CalendarManager.CalendarType = PersonnelSvc.GetEmployeeOfficialCalendarType(emp, allCategories);
+
+            isKioskTodayLogsExpanded = false;
+            selectedKioskEmployee = emp;
+            showKioskProfileModal = true;
+        }
+
+
         // پاکسازی عبارت جستجوی متنی
         private void ClearSearch() => searchQuery = string.Empty;
 
@@ -175,22 +202,7 @@ namespace sqlite_web.Components.Pages
         {
             if (activeRecord == null) return false;
             return activeRecord.EntrySource == "AdminFast" || activeRecord.EntrySource == "AdminManual";
-        }
-        // باز کردن پنجره پروفایل و ثبت تردد برای کارمند انتخاب‌شده پس از راستی‌آزمایی زنده نشست
-        private async Task OpenKioskEmployeeProfile(Employee emp)
-        {
-            if (!await ValidateSessionAcrossTabsAsync())
-            {
-                CloseKioskEmployeeProfile();
-                return;
-            }
-            if (!isAnyAdminLoggedIn || emp == null || emp.IsHiddenFromKiosk) return;
-            selectedKioskEmployee = emp;
-            showKioskProfileModal = true;
-            isKioskTodayLogsExpanded = false;
-        }
-
-
+        }     
 
         // بستن پنجره پروفایل کیوسک و پاکسازی انتخاب فعلی
         private void CloseKioskEmployeeProfile()
@@ -253,7 +265,7 @@ namespace sqlite_web.Components.Pages
             try
             {
                 // بررسی مجوز موقعیت مکانی فعلی دستگاه نسبت به محدوده مجاز دسته‌بندی کارمند
-                var locCheck = await GeoService.ValidateEmployeeLocationAsync(targetEmp);
+                var locCheck = await GeoService.ValidateEmployeeLocationAsync(targetEmp, AdminState.CurrentAdminBranchId);
                 if (!locCheck.IsAllowed)
                 {
                     string empDisplayName = targetEmp.FullName ?? "-";
@@ -372,7 +384,7 @@ namespace sqlite_web.Components.Pages
                     if (targetEmp == null || targetEmp.IsHiddenFromKiosk) return;
 
                     // بررسی مجوز موقعیت مکانی فعلی دستگاه در لحظه ثبت خروج کارمند
-                    var locCheck = await GeoService.ValidateEmployeeLocationAsync(targetEmp);
+                    var locCheck = await GeoService.ValidateEmployeeLocationAsync(targetEmp, AdminState.CurrentAdminBranchId);
                     if (!locCheck.IsAllowed)
                     {
                         string empDisplayName = targetEmp.FullName ?? "-";
