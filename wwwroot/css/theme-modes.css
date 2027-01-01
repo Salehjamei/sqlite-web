@@ -425,3 +425,13 @@ body.theme-dark-mode .pm-glass-input {
     border-color: rgba(255, 255, 255, 0.2) !important;
     color: #ffffff !important;
 }
+/* خوانا کردن متن نشان‌های زرد و فیروزه‌ای در حالت شب و جلوگیری از سفید شدن روی زرد */
+body.theme-dark-mode .badge.bg-warning,
+body.theme-dark-mode .badge.bg-warning *,
+body.theme-dark-mode .badge.bg-info,
+body.theme-dark-mode .badge.bg-info *,
+body.theme-dark-mode .badge.text-dark,
+body.theme-dark-mode .badge.text-dark * {
+    color: #181a20 !important;
+    font-weight: 800 !important;
+}

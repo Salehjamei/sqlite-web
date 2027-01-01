@@ -1,11 +1,12 @@
-﻿using System;
+﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using sqlite_web.Components.Models;
+using sqlite_web.Components.Models.Admin;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using sqlite_web.Components.Models;
 
 namespace sqlite_web.Services
 {
@@ -50,6 +51,10 @@ namespace sqlite_web.Services
             public string TotalFormatted { get; set; } = "00:00";
             public string? AdminNote { get; set; }
             public string? RecordedByAdminInfo { get; set; }
+            // تفکیک دقایق کسر دیرکرد و کسر غیبت/مرخصی بدون حقوق در هر روز
+            public int LateDeductionMinutes { get; set; }
+            public int AbsenceDeductionMinutes { get; set; }
+
             public List<ArchivedAttendanceLogSnapshot> Logs { get; set; } = new();
         }
 
@@ -82,7 +87,7 @@ namespace sqlite_web.Services
 
             return overview;
         }
-        // ثبت نهایی یا به‌روزرسانی سند قطعی کارکرد ماهانه و قفل کردن ریز روزها در دیتابیس
+        // ثبت نهایی یا به‌روزرسانی سند قطعی کارکرد ماهانه، قفل کردن ریز روزها و اعمال تهاتر آبشاری کسورات در دیتابیس
         public async Task<bool> SaveOrUpdateMonthlyArchiveOnlyAsync(
             int employeeId,
             int targetYear,
@@ -98,6 +103,12 @@ namespace sqlite_web.Services
                 AdminPermissionType.EditEmployee,
                 async (db, actorAdmin) =>
                 {
+                    // واکشی قوانین ساعت کاری سرور جهت محاسبه دقیق سقف موظفی روز برای کسر غیبت
+                    var settings = await db.Set<WorkSettings>().AsNoTracking().FirstOrDefaultAsync();
+                    TimeSpan regStart = TimeSpan.TryParse(settings?.RegularStartTime ?? "07:00", out var s) ? s : TimeSpan.FromHours(7);
+                    TimeSpan regEnd = TimeSpan.TryParse(settings?.RegularEndTime ?? "17:30", out var e) ? e : TimeSpan.FromHours(17).Add(TimeSpan.FromMinutes(30));
+                    int expectedDayMins = Math.Max(0, (int)(regEnd - regStart).TotalMinutes);
+
                     // جستجوی سند قبلی برای جلوگیری از ایجاد رکورد تکراری و حفظ وضعیت تایید/رد اضافه‌کاری‌های قبلی
                     var archive = await db.MonthlyTimesheetArchives
                         .FirstOrDefaultAsync(a => a.EmployeeId == employeeId
@@ -120,11 +131,12 @@ namespace sqlite_web.Services
                         catch { }
                     }
 
-                    // تبدیل روزهای ماهنامه زنده به مدل اسنپ‌شات همراه با حفظ وضعیت تایید/رد اضافه‌کاری و ثبت نام ادمین
+                    // تبدیل روزهای ماهنامه زنده به مدل اسنپ‌شات همراه با حفظ وضعیت تایید/رد اضافه‌کاری و تفکیک کسورات
                     var snapshotDays = currentSheet.Days.Select(d =>
                     {
                         previousDaysMap.TryGetValue(d.FormattedDate, out var prevDay);
 
+                        // تعیین وضعیت تایید یا رد اضافه‌کاری روز با حفظ تصمیم قبلی مدیر در صورت عدم تغییر دقایق خام
                         string approvalStatus = d.OvertimeMinutes > 0 ? "Pending" : "None";
                         int approvedOvertimeMins = 0;
 
@@ -142,6 +154,13 @@ namespace sqlite_web.Services
                             }
                         }
 
+                        // محاسبه مجزای کسر دیرکرد و کسر غیبت / مرخصی بدون حقوق روز
+                        int lateDedMins = d.LatePenaltyDeductedMinutes;
+                        int absenceDedMins = d.UnpaidAbsenceDeductedMinutes > 0
+                            ? d.UnpaidAbsenceDeductedMinutes
+                            : ((!d.IsHoliday && d.Status == PersonnelService.DailySheetStatus.Absent) ? expectedDayMins : 0);
+
+                        int totalDayDeductionMins = lateDedMins + absenceDedMins;
                         int totalApprovedDayMins = d.RegularMinutes + approvedOvertimeMins;
 
                         return new ArchivedDaySnapshot
@@ -156,11 +175,15 @@ namespace sqlite_web.Services
                             RawOvertimeMinutes = d.OvertimeMinutes,
                             OvertimeMinutes = approvedOvertimeMins,
                             OvertimeApprovalStatus = approvalStatus,
-                            DeductionMinutes = d.LatePenaltyDeductedMinutes + d.UnpaidAbsenceDeductedMinutes,
+                            LateDeductionMinutes = lateDedMins,
+                            AbsenceDeductionMinutes = absenceDedMins,
+                            DeductionMinutes = totalDayDeductionMins,
                             RegularFormatted = d.RegularFormatted,
                             RawOvertimeFormatted = d.OvertimeFormatted,
                             OvertimeFormatted = $"{approvedOvertimeMins / 60:00}:{approvedOvertimeMins % 60:00}",
-                            LatePenaltyFormatted = d.LatePenaltyFormatted,
+                            LatePenaltyFormatted = totalDayDeductionMins > 0
+                                ? $"{totalDayDeductionMins / 60:00}:{totalDayDeductionMins % 60:00}"
+                                : "-",
                             TotalFormatted = $"{totalApprovedDayMins / 60:00}:{totalApprovedDayMins % 60:00}",
                             AdminNote = d.AdminNote,
                             RecordedByAdminInfo = d.IsManuallyOverridden
@@ -177,10 +200,17 @@ namespace sqlite_web.Services
                         };
                     }).ToList();
 
-                    // محاسبه مجموع دقایق موظفی، اضافه‌کاری تاییدشده و کسورات
-                    int regMins = snapshotDays.Sum(d => d.RegularMinutes);
-                    int overMins = snapshotDays.Sum(d => d.OvertimeMinutes);
-                    int dedMins = snapshotDays.Sum(d => d.DeductionMinutes);
+                    // محاسبه مجموع خام موظفی، اضافه‌کاری تاییدشده و کل کسورات (دیرکرد + غیبت)
+                    int rawRegMins = snapshotDays.Sum(d => d.RegularMinutes);
+                    int approvedOverMins = snapshotDays.Sum(d => d.OvertimeMinutes);
+                    int totalDedMins = snapshotDays.Sum(d => d.DeductionMinutes);
+
+                    // تهاتر آبشاری کسورات: ابتدا از اضافه‌کاری تاییدشده کسر شده و باقیمانده از ساعت موظفی (با امکان منفی شدن) کسر می‌شود
+                    int dedFromOver = Math.Min(approvedOverMins, totalDedMins);
+                    int finalOverMins = approvedOverMins - dedFromOver;
+                    int remainingDed = totalDedMins - dedFromOver;
+                    int finalRegMins = rawRegMins - remainingDed;
+
                     string snapshotJson = JsonSerializer.Serialize(snapshotDays);
 
                     // ایجاد رکورد سند جدید در صورت نبود سابقه قبلی
@@ -197,10 +227,10 @@ namespace sqlite_web.Services
                         db.MonthlyTimesheetArchives.Add(archive);
                     }
 
-                    // به‌روزرسانی مقادیر کارکرد قفل‌شده، اسنپ‌شات روزها و یادداشت مدیر
-                    archive.TotalRegularMinutes = regMins;
-                    archive.TotalOvertimeMinutes = overMins;
-                    archive.TotalDeductionMinutes = dedMins;
+                    // به‌روزرسانی مقادیر کارکرد خالص قفل‌شده، اسنپ‌شات روزها و یادداشت مدیر
+                    archive.TotalRegularMinutes = finalRegMins;
+                    archive.TotalOvertimeMinutes = finalOverMins;
+                    archive.TotalDeductionMinutes = totalDedMins;
                     archive.WorkedDaysCount = currentSheet.WorkedDaysCount;
                     archive.ExpectedWorkingDaysCount = currentSheet.ExpectedWorkingDaysCount;
                     archive.AbsentDaysCount = currentSheet.AbsentDaysCount;
@@ -234,7 +264,7 @@ namespace sqlite_web.Services
         }
 
 
-        // به‌روزرسانی مستقیم جدول روزها و وضعیت اضافه‌کاری درون سند قطعی ماهانه همراه با ثبت اعلان
+        // به‌روزرسانی مستقیم جدول روزها و وضعیت اضافه‌کاری درون سند قطعی همراه با تهاتر آبشاری کسورات و ثبت اعلان
         public async Task<bool> UpdateArchivedDaysSnapshotAsync(
             int archiveId,
             List<ArchivedDaySnapshot> updatedDays,
@@ -249,10 +279,21 @@ namespace sqlite_web.Services
                     var archive = await db.MonthlyTimesheetArchives.FirstOrDefaultAsync(a => a.Id == archiveId);
                     if (archive == null) return false;
 
-                    // محاسبه مجدد مجموع دقایق موظفی، اضافه‌کاری تاییدشده و روزهای حضور
-                    archive.TotalRegularMinutes = updatedDays.Sum(d => d.RegularMinutes);
-                    archive.TotalOvertimeMinutes = updatedDays.Sum(d => d.OvertimeMinutes);
-                    archive.TotalDeductionMinutes = updatedDays.Sum(d => d.DeductionMinutes);
+                    // محاسبه مجموع دقایق خام موظفی، اضافه‌کاری تاییدشده و مجموع کسورات (دیرکرد + غیبت)
+                    int rawRegMins = updatedDays.Sum(d => d.RegularMinutes);
+                    int approvedOverMins = updatedDays.Sum(d => d.OvertimeMinutes);
+                    int totalDedMins = updatedDays.Sum(d => d.DeductionMinutes);
+
+                    // کسر مجموع دیرکرد و غیبت ابتدا از اضافه‌کاری تاییدشده و باقیمانده از ساعت موظفی (با پشتیبانی از منفی)
+                    int dedFromOver = Math.Min(approvedOverMins, totalDedMins);
+                    int finalOverMins = approvedOverMins - dedFromOver;
+                    int remainingDed = totalDedMins - dedFromOver;
+                    int finalRegMins = rawRegMins - remainingDed;
+
+                    // ثبت ارقام خالص محاسبه‌شده و اسنپ‌شات روزهای به‌روزشده در سند قطعی
+                    archive.TotalRegularMinutes = finalRegMins;
+                    archive.TotalOvertimeMinutes = finalOverMins;
+                    archive.TotalDeductionMinutes = totalDedMins;
                     archive.WorkedDaysCount = updatedDays.Count(d => d.RegularMinutes > 0 || d.OvertimeMinutes > 0);
                     archive.AbsentDaysCount = updatedDays.Count(d => !d.IsHoliday && d.StatusName == "Absent");
                     archive.FrozenDailySnapshotJson = JsonSerializer.Serialize(updatedDays);
@@ -282,6 +323,7 @@ namespace sqlite_web.Services
 
             return authorized && success;
         }
+
         // مدل نمایشی یک سند قطعی ثبت‌شده در جدول بایگانی اسناد
         public class FinalizedArchiveRowDto
         {
@@ -378,6 +420,20 @@ namespace sqlite_web.Services
                 sourceLocation: "EmployeeFinancialService.GetAllFinalizedArchivesAsync");
 
             return authorized && list != null ? list : new List<FinalizedArchiveRowDto>();
+        }
+        // جستجوی سند قطعی موجود برای کارمند در سال و ماه مشخص بدون وابستگی به تقویم فعلی شعبه
+        public async Task<MonthlyTimesheetArchive?> FindExistingArchiveByYearMonthAsync(int employeeId, int targetYear, int targetMonth)
+        {
+            // ایجاد اسکوپ مستقل دیتابیس جهت جلوگیری از تداخل هم‌زمانی DbContext در Blazor
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            // واکشی سند ثبت‌شده برای کارمند در سال و ماه درخواستی با حفظ تقویم اولیه زمان صدور
+            return await db.MonthlyTimesheetArchives
+                .AsNoTracking()
+                .FirstOrDefaultAsync(a => a.EmployeeId == employeeId
+                                       && a.TargetYear == targetYear
+                                       && a.TargetMonth == targetMonth);
         }
 
     }

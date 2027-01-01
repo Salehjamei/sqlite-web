@@ -558,6 +558,10 @@ namespace sqlite_web.Components.Models.Calendar
                 { "PCal_Archives_FilterCalendar", new Dictionary<string, string> { { "fa", "نوع تقویم سند:" }, { "en", "Record Calendar Type:" }, { "tr", "Belge Takvim Türü:" }, { "ar", "نوع تقويم السجل:" } } },
                 { "PCal_Archives_OpenDocBtn", new Dictionary<string, string> { { "fa", "باز کردن سند" }, { "en", "Open Record" }, { "tr", "Belgeyi Aç" }, { "ar", "فتح السجل" } } },
                 { "PCal_Archives_NoRecords", new Dictionary<string, string> { { "fa", "هیچ سند قطعی ثبت‌شده‌ای مطابق فیلترهای انتخابی یافت نشد." }, { "en", "No finalized records found matching the selected filters." }, { "tr", "Seçilen filtrelere uygun kesinleşmiş belge bulunamadı." }, { "ar", "لم يتم العثور على سجلات نهائية مطابقة للفلاتر المحددة." } } },
+                                { "PCal_Archive_AbsenceDeductionLabel", new Dictionary<string, string> { { "fa", "کسر غیبت / مرخصی بدون حقوق:" }, { "en", "Absence / Unpaid Leave Deduction:" }, { "tr", "Devamsızlık / Ücretsiz İzin Kesintisi:" }, { "ar", "خصم الغياب / الإجازة بدون راتب:" } } },
+
+                                { "PCal_Common_YearLabel", new Dictionary<string, string> { { "fa", "سال:" }, { "en", "Year:" }, { "tr", "Yıl:" }, { "ar", "السنة:" } } },
+                { "PCal_Common_MonthLabel", new Dictionary<string, string> { { "fa", "ماه:" }, { "en", "Month:" }, { "tr", "Ay:" }, { "ar", "الشهر:" } } },
 
             };
 

@@ -75,7 +75,7 @@
 
                     @* فیلتر بر اساس سال ثبت‌شده *@
                     <div class="col-lg-2 col-md-4 col-6">
-                        <label class="form-label text-muted small fw-bold mb-1" style="font-size: 10.5px;">📆 Year:</label>
+                        <label class="form-label text-muted small fw-bold mb-1" style="font-size: 10.5px;">📆 @CalendarManager.Translate("PCal_Common_YearLabel")</label>
                         <select class="form-select form-select-sm fw-bold text-center font-monospace"
                                 value="@FilterYear"
                                 @onchange='(e) => { FilterYear = int.TryParse(e.Value?.ToString(), out int y) ? y : 0; FilterMonth = 0; }'
@@ -90,7 +90,7 @@
 
                     @* فیلتر بر اساس ماه ثبت‌شده با نام ماه در همان تقویم *@
                     <div class="col-lg-2 col-md-4 col-6">
-                        <label class="form-label text-muted small fw-bold mb-1" style="font-size: 10.5px;">🗓️ Month:</label>
+                        <label class="form-label text-muted small fw-bold mb-1" style="font-size: 10.5px;">🗓️ @CalendarManager.Translate("PCal_Common_MonthLabel")</label>
                         <select class="form-select form-select-sm fw-bold text-center"
                                 @bind="FilterMonth"
                                 style="font-size: 11.5px;">

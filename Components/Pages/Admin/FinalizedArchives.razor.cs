@@ -177,11 +177,12 @@ namespace sqlite_web.Components.Pages.Admin
             return CalendarManager.Translate(key);
         }
 
-        // باز کردن مستقیم صفحه سند قطعی انتخاب‌شده
+        // باز کردن مستقیم صفحه سند قطعی همراه با حفظ دقیق نوع تقویم ثبت‌شده روی سند
         protected void OpenFinalizedDocument(EmployeeFinancialService.FinalizedArchiveRowDto item)
         {
-            NavManager.NavigateTo($"/admin/payroll-settlement/{item.EmployeeId}/{item.TargetYear}/{item.TargetMonth}");
+            NavManager.NavigateTo($"/admin/payroll-settlement/{item.EmployeeId}/{item.TargetYear}/{item.TargetMonth}?cal={item.CalendarType}");
         }
+
 
         // باز کردن پروفایل شیشه‌ای کارمند یا مدیر ثبت‌کننده
         protected void OpenEntityProfile(string type, int? id)

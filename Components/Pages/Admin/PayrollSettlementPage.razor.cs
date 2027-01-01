@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.JSInterop;
 using sqlite_web.Components.Models;
 using sqlite_web.Components.Models.Calendar;
@@ -14,60 +15,78 @@ namespace sqlite_web.Components.Pages.Admin
     // صفحه مستقل تمام‌صفحه مدیریت سند قطعی کارکرد ماهانه، کنترل تداخل ترددها و تایید/رد دستی اضافه‌کاری
     public partial class PayrollSettlementPage : AppBaseComponent, IDisposable
     {
-        // اتصال به رویداد تغییر زبان و تقویم از ویجت شناور جهت بازرندر آنی صفحه بدون نیاز به رفرش
+        // دریافت نوع تقویم سند از آدرس صفحه در صورت باز شدن از بایگانی اسناد
+        [SupplyParameterFromQuery(Name = "cal")]
+        public string? QueryCalendarType { get; set; }
+
+        // قفل دائمی نوع تقویم سند بازشده در طول کل نشست صفحه جهت جلوگیری از تغییر به تقویم فعلی شعبه
+        private string LockedDocumentCalendarType { get; set; } = string.Empty;
+
+        // اتصال به رویداد تغییر زبان جهت بازرندر آنی صفحه بدون نیاز به رفرش
         protected override void OnInitialized()
         {
             AdminState.OnChange += HandleStateChanged;
         }
 
+        // واکنش به تغییر وضعیت نشست یا زبان بدون دستکاری تقویم قفل‌شده سند
         private async void HandleStateChanged()
         {
             string prevLang = CurrentLanguage;
             await LoadStoredLanguageAndCalendarAsync();
+
+            // بازگردانی اجباری تقویم قفل‌شده سند پس از خواندن زبان از حافظه
             if (CalendarManager == null) CalendarManager = new PCalendar();
+            if (!string.IsNullOrWhiteSpace(LockedDocumentCalendarType))
+            {
+                CalendarManager.CalendarType = LockedDocumentCalendarType;
+            }
             CalendarManager.CurrentLanguage = CurrentLanguage;
+
             if (prevLang != CurrentLanguage)
             {
                 await InvokeAsync(StateHasChanged);
             }
         }
 
-
+        // آزادسازی شنونده رویداد هنگام خروج از صفحه
         public void Dispose()
         {
             AdminState.OnChange -= HandleStateChanged;
         }
 
+        // تزریق سرویس‌های زیرساختی مورد نیاز صفحه سند قطعی
         [Inject] public AdminStateService AdminState { get; set; } = default!;
         [Inject] public EmployeeFinancialService FinancialSvc { get; set; } = default!;
         [Inject] public PersonnelService PersonnelSvc { get; set; } = default!;
         [Inject] public NavigationManager NavManager { get; set; } = default!;
         [Inject] public IJSRuntime JSRuntime { get; set; } = default!;
 
+        // پارامترهای ورودی شناسه کارمند، سال و ماه از مسیر آدرس صفحه
         [Parameter] public int EmployeeId { get; set; }
         [Parameter] public int TargetYear { get; set; }
         [Parameter] public int TargetMonth { get; set; }
 
+        // مدل‌های نگهداری پرونده کارمند، ماهنامه زنده و وضعیت سند قطعی
         protected Employee? TargetEmployee { get; set; }
         protected PersonnelService.EmployeeMonthlySheetResult? CurrentSheet { get; set; }
         protected EmployeeFinancialService.EmployeeMonthArchiveOverview? Overview { get; set; }
         protected string FormArchiveNote { get; set; } = string.Empty;
-        protected string StatusBannerMessage { get; set; } = string.Empty;
-        protected string StatusBannerCss { get; set; } = "alert-success";
-
         protected List<EmployeeFinancialService.ArchivedDaySnapshot> ArchivedDaysList { get; set; } = new();
         protected string? ExpandedArchivedDate { get; set; }
 
+        // متغیرهای کنترل ویرایش دستی یک روز درون جدول سند قطعی
         protected EmployeeFinancialService.ArchivedDaySnapshot? EditingArchiveDay { get; set; }
         protected string ArchDayStatusType { get; set; } = "Normal";
         protected string ArchDayRegInput { get; set; } = "00:00";
         protected string ArchDayOverInput { get; set; } = "00:00";
         protected string ArchDayNoteInput { get; set; } = string.Empty;
 
+        // متغیرهای کنترل افزودن تردد دستی جدید به یک روز قفل‌شده
         protected string? AddingLogForArchiveDate { get; set; }
         protected string NewArchLogIn { get; set; } = "07:00";
         protected string NewArchLogOut { get; set; } = "17:30";
 
+        // متغیرهای کنترل ویرایش ساعت یک تردد ثبت‌شده درون سند قطعی
         protected int? EditingArchLogIndex { get; set; }
         protected string EditArchLogIn { get; set; } = "07:00";
         protected string EditArchLogOut { get; set; } = "17:30";
@@ -87,15 +106,38 @@ namespace sqlite_web.Components.Pages.Admin
             }
         }
 
-        // واکشی اطلاعات کارمند، قوانین ساعت کاری، ماهنامه زنده و سند قطعی از دیتابیس
+        // واکشی اطلاعات کارمند، قوانین ساعت کاری، ماهنامه زنده و سند قطعی با حفظ بدون تغییر تقویم ثبت‌شده سند
         private async Task LoadAllPageDataAsync()
         {
             if (EmployeeId <= 0) return;
 
+            // بارگذاری تنظیمات قوانین کاری سرور و اطلاعات پرونده کارمند از دیتابیس
             await AdminState.LoadWorkSettingsAsync();
             TargetEmployee = await PersonnelSvc.GetEmployeeByIdAsync(EmployeeId);
             if (TargetEmployee == null) return;
 
+            // تشخیص و قفل دائمی نوع تقویم سند (اولویت با تقویم ثبت‌شده روی سند قبلی، نه تقویم فعلی شعبه)
+            if (string.IsNullOrWhiteSpace(LockedDocumentCalendarType))
+            {
+                if (!string.IsNullOrWhiteSpace(QueryCalendarType))
+                {
+                    LockedDocumentCalendarType = QueryCalendarType;
+                }
+                else
+                {
+                    var existingAnyCal = await FinancialSvc.FindExistingArchiveByYearMonthAsync(EmployeeId, TargetYear, TargetMonth);
+                    LockedDocumentCalendarType = existingAnyCal != null
+                        ? existingAnyCal.CalendarType
+                        : PersonnelSvc.GetEmployeeOfficialCalendarType(TargetEmployee);
+                }
+            }
+
+            // اعمال تقویم قفل‌شده سند روی موتور تقویم صفحه پیش از محاسبه ماهنامه و بارگذاری اسنپ‌شات
+            if (CalendarManager == null) CalendarManager = new PCalendar();
+            CalendarManager.CalendarType = LockedDocumentCalendarType;
+            CalendarManager.CurrentLanguage = CurrentLanguage;
+
+            // محاسبه جدول ماهنامه بر اساس تقویم قفل‌شده سند
             CurrentSheet = await PersonnelSvc.GetEmployeeMonthlySheetAsync(
                 employeeId: EmployeeId,
                 targetYear: TargetYear,
@@ -104,12 +146,20 @@ namespace sqlite_web.Components.Pages.Admin
                 settings: AdminState.CurrentSettings
             );
 
+            // بارگذاری وضعیت سند قطعی و ردیف‌های اسنپ‌شات ذخیره‌شده در دیتابیس
             await ReloadArchiveOverviewAsync();
         }
-
-        // بارگذاری مجدد سند قطعی ماهانه و بازگشایی ردیف‌های اسنپ‌شات از JSON
+        // بارگذاری مجدد سند قطعی ماهانه و بازگشایی ردیف‌های اسنپ‌شات از JSON با حفظ تقویم قفل‌شده سند
         private async Task ReloadArchiveOverviewAsync()
         {
+            // تضمین قفل ماندن نوع تقویم سند هنگام بارگذاری مجدد اسنپ‌شات
+            if (CalendarManager == null) CalendarManager = new PCalendar();
+            if (!string.IsNullOrWhiteSpace(LockedDocumentCalendarType))
+            {
+                CalendarManager.CalendarType = LockedDocumentCalendarType;
+            }
+
+            // واکشی رکورد سند قطعی از دیتابیس
             Overview = await FinancialSvc.GetEmployeeMonthArchiveOverviewAsync(
                 employeeId: EmployeeId,
                 targetYear: TargetYear,
@@ -122,6 +172,7 @@ namespace sqlite_web.Components.Pages.Admin
             {
                 FormArchiveNote = Overview.ExistingArchive.ArchiveNote ?? string.Empty;
 
+                // تبدیل رشته JSON روزهای قفل‌شده به لیست قابل نمایش در جدول
                 if (!string.IsNullOrWhiteSpace(Overview.ExistingArchive.FrozenDailySnapshotJson))
                 {
                     try
@@ -143,11 +194,20 @@ namespace sqlite_web.Components.Pages.Admin
                 }
             }
         }
-        // ثبت نهایی و قفل کردن جدول کارکرد ماهانه در دیتابیس
+
+        // ثبت نهایی و قفل کردن جدول کارکرد ماهانه در دیتابیس با حفظ تقویم اولیه سند
         protected async Task SaveSettlementAsync()
         {
             if (EmployeeId <= 0 || CurrentSheet == null) return;
 
+            // تضمین قفل ماندن نوع تقویم سند هنگام صدور یا به‌روزرسانی سند قطعی
+            if (CalendarManager == null) CalendarManager = new PCalendar();
+            if (!string.IsNullOrWhiteSpace(LockedDocumentCalendarType))
+            {
+                CalendarManager.CalendarType = LockedDocumentCalendarType;
+            }
+
+            // ذخیره یا به‌روزرسانی سند قطعی ماهانه در دیتابیس
             bool ok = await FinancialSvc.SaveOrUpdateMonthlyArchiveOnlyAsync(
                 employeeId: EmployeeId,
                 targetYear: TargetYear,
@@ -158,38 +218,48 @@ namespace sqlite_web.Components.Pages.Admin
                 adminId: AdminState.CurrentOnlineAdmin?.Id
             );
 
+            // بارگذاری مجدد اسنپ‌شات قفل‌شده و نمایش اعلان شیشه‌ای نتیجه عملیات
             if (ok)
             {
                 await ReloadArchiveOverviewAsync();
-                ShowAlert("alert-success", "سند قطعی کارکرد ماهانه با موفقیت صادر و قفل شد.");
+                ShowSettlementToast("SettlementSave", "PCal_Archive_SaveSuccessMsg", isError: false);
             }
             else
             {
-                ShowAlert("alert-danger", "خطا در صدور سند قطعی؛ لطفاً سطح دسترسی خود را بررسی کنید.");
+                ShowSettlementToast("SettlementSave", "PCal_Archive_SaveErrorMsg", isError: true);
             }
         }
 
-        // تایید دستی اضافه‌کاری انجام‌شده برای یک روز مشخص توسط ادمین
+        // تایید دستی اضافه‌کاری انجام‌شده برای یک روز مشخص توسط ادمین و ثبت آن در جمع کل سند قطعی
         protected async Task ApproveDayOvertimeAsync(EmployeeFinancialService.ArchivedDaySnapshot day)
         {
             if (Overview?.ExistingArchive == null) return;
 
+            // بازیابی مقدار خام اضافه‌کاری ثبت‌شده در روز و اعمال آن به عنوان اضافه‌کاری قطعی تاییدشده
             int approvedMins = day.RawOvertimeMinutes > 0 ? day.RawOvertimeMinutes : day.OvertimeMinutes;
             day.OvertimeMinutes = approvedMins;
             day.OvertimeFormatted = $"{approvedMins / 60:00}:{approvedMins % 60:00}";
             day.TotalFormatted = $"{(day.RegularMinutes + approvedMins) / 60:00}:{(day.RegularMinutes + approvedMins) % 60:00}";
             day.OvertimeApprovalStatus = "Approved";
 
+            // ذخیره تغییرات در دیتابیس و نمایش اعلان شیشه‌ای تایید
             await FinancialSvc.UpdateArchivedDaysSnapshotAsync(Overview.ExistingArchive.Id, ArchivedDaysList, AdminState.CurrentOnlineAdmin?.Id);
             await ReloadArchiveOverviewAsync();
-            ShowAlert("alert-success", $"اضافه‌کاری روز {day.DayName} ({day.FormattedDate}) به میزان {day.OvertimeFormatted} تایید شد.");
+
+            ShowSettlementToast(
+                "OvertimeReview",
+                "PCal_Archive_OvertimeApprovedMsg",
+                new object[] { day.DayName, day.FormattedDate, day.OvertimeFormatted },
+                isError: false
+            );
         }
 
-        // رد دستی اضافه‌کاری انجام‌شده برای یک روز مشخص و صفر کردن دقایق اضافه‌کاری آن روز
+        // رد دستی اضافه‌کاری انجام‌شده برای یک روز مشخص و کسر آن از جمع کل ساعات سند قطعی
         protected async Task RejectDayOvertimeAsync(EmployeeFinancialService.ArchivedDaySnapshot day)
         {
             if (Overview?.ExistingArchive == null) return;
 
+            // حفظ مقدار خام اولیه اضافه‌کاری جهت نمایش در سابقه و صفر کردن اضافه‌کاری تاییدشده روز
             if (day.RawOvertimeMinutes == 0 && day.OvertimeMinutes > 0)
             {
                 day.RawOvertimeMinutes = day.OvertimeMinutes;
@@ -201,34 +271,54 @@ namespace sqlite_web.Components.Pages.Admin
             day.TotalFormatted = $"{day.RegularMinutes / 60:00}:{day.RegularMinutes % 60:00}";
             day.OvertimeApprovalStatus = "Rejected";
 
+            // ذخیره تغییرات در دیتابیس و نمایش اعلان شیشه‌ای رد اضافه‌کاری
             await FinancialSvc.UpdateArchivedDaysSnapshotAsync(Overview.ExistingArchive.Id, ArchivedDaysList, AdminState.CurrentOnlineAdmin?.Id);
             await ReloadArchiveOverviewAsync();
-            ShowAlert("alert-warning", $"اضافه‌کاری روز {day.DayName} ({day.FormattedDate}) رد شد و از جمع کل ماه کسر گردید.");
-        }       
+
+            ShowSettlementToast(
+                "OvertimeReview",
+                "PCal_Archive_OvertimeRejectedMsg",
+                new object[] { day.DayName, day.FormattedDate },
+                isError: true
+            );
+        }
+
         // افزودن تردد دستی به روز قفل‌شده همراه با کنترل تکراری بودن یا هم‌پوشانی بازه زمانی
         protected async Task AddLogToArchiveDayAsync(EmployeeFinancialService.ArchivedDaySnapshot day)
         {
             if (Overview?.ExistingArchive == null) return;
 
-            if (!ValidateTimeRangeWithDuplicateCheck(day, NewArchLogIn, NewArchLogOut, null, out string errorMsg))
+            // بررسی صحت فرمت ساعت و نبود تردد تکراری یا هم‌پوشان در همان روز
+            if (!ValidateTimeRangeWithDuplicateCheck(day, NewArchLogIn, NewArchLogOut, null, out string errorKey, out object[]? errorArgs))
             {
-                ShowAlert("alert-danger", errorMsg);
+                ShowSettlementToast("Validation", errorKey, errorArgs, isError: true);
                 return;
             }
 
+            string addedIn = NewArchLogIn.Trim();
+            string addedOut = NewArchLogOut.Trim();
+
+            // افزودن ردیف تردد جدید به لیست ترددهای قفل‌شده روز
             day.Logs.Add(new EmployeeFinancialService.ArchivedAttendanceLogSnapshot
             {
-                ClockInText = NewArchLogIn.Trim(),
-                ClockOutText = NewArchLogOut.Trim(),
+                ClockInText = addedIn,
+                ClockOutText = addedOut,
                 EntrySource = "AdminManual"
             });
 
+            // بازمحاسبه ساعات روز، ذخیره در دیتابیس و صدور اعلان شیشه‌ای موفقیت
             AddingLogForArchiveDate = null;
             ExpandedArchivedDate = day.FormattedDate;
             RecalculateArchivedDayFromLogs(day);
             await FinancialSvc.UpdateArchivedDaysSnapshotAsync(Overview.ExistingArchive.Id, ArchivedDaysList, AdminState.CurrentOnlineAdmin?.Id);
             await ReloadArchiveOverviewAsync();
-            ShowAlert("alert-success", string.Format(CalendarManager.Translate("PCal_Archive_LogAddedMsg"), NewArchLogIn, NewArchLogOut, day.FormattedDate));
+
+            ShowSettlementToast(
+                "SettlementLogEdit",
+                "PCal_Archive_LogAddedMsg",
+                new object[] { addedIn, addedOut, day.FormattedDate },
+                isError: false
+            );
         }
 
         // ذخیره ویرایش ساعت ورود و خروج تردد قفل‌شده همراه با کنترل تکراری بودن یا هم‌پوشانی بازه زمانی
@@ -236,12 +326,14 @@ namespace sqlite_web.Components.Pages.Admin
         {
             if (Overview?.ExistingArchive == null || index < 0 || index >= day.Logs.Count) return;
 
-            if (!ValidateTimeRangeWithDuplicateCheck(day, EditArchLogIn, EditArchLogOut, index, out string errorMsg))
+            // اعتبارسنجی ساعت‌های ویرایش‌شده پیش از ذخیره
+            if (!ValidateTimeRangeWithDuplicateCheck(day, EditArchLogIn, EditArchLogOut, index, out string errorKey, out object[]? errorArgs))
             {
-                ShowAlert("alert-danger", errorMsg);
+                ShowSettlementToast("Validation", errorKey, errorArgs, isError: true);
                 return;
             }
 
+            // اعمال ساعت جدید روی تردد و بازمحاسبه کارکرد روز
             day.Logs[index].ClockInText = EditArchLogIn.Trim();
             day.Logs[index].ClockOutText = EditArchLogOut.Trim();
             EditingArchLogIndex = null;
@@ -249,7 +341,8 @@ namespace sqlite_web.Components.Pages.Admin
             RecalculateArchivedDayFromLogs(day);
             await FinancialSvc.UpdateArchivedDaysSnapshotAsync(Overview.ExistingArchive.Id, ArchivedDaysList, AdminState.CurrentOnlineAdmin?.Id);
             await ReloadArchiveOverviewAsync();
-            ShowAlert("alert-success", CalendarManager.Translate("PCal_Archive_LogEditedMsg"));
+
+            ShowSettlementToast("SettlementLogEdit", "PCal_Archive_LogEditedMsg", isError: false);
         }
 
         // بررسی معتبر بودن فرمت ساعت و عدم تکراری بودن یا هم‌پوشانی با سایر ترددهای همان روز
@@ -258,19 +351,21 @@ namespace sqlite_web.Components.Pages.Admin
             string inStr,
             string outStr,
             int? ignoreIndex,
-            out string errorMessage)
+            out string errorKey,
+            out object[]? errorArgs)
         {
-            errorMessage = string.Empty;
+            errorKey = string.Empty;
+            errorArgs = null;
 
             if (!TryParseExactMinutes(inStr, out int newStart) || !TryParseExactMinutes(outStr, out int newEnd))
             {
-                errorMessage = CalendarManager.Translate("PCal_Archive_InvalidTimeFormatErr");
+                errorKey = "PCal_Archive_InvalidTimeFormatErr";
                 return false;
             }
 
             if (newEnd <= newStart)
             {
-                errorMessage = CalendarManager.Translate("PCal_Archive_EndBeforeStartErr");
+                errorKey = "PCal_Archive_EndBeforeStartErr";
                 return false;
             }
 
@@ -285,13 +380,15 @@ namespace sqlite_web.Components.Pages.Admin
                 {
                     if (newStart == exStart && newEnd == exEnd)
                     {
-                        errorMessage = string.Format(CalendarManager.Translate("PCal_Archive_DuplicateTimeErr"), existing.ClockInText, existing.ClockOutText);
+                        errorKey = "PCal_Archive_DuplicateTimeErr";
+                        errorArgs = new object[] { existing.ClockInText, existing.ClockOutText };
                         return false;
                     }
 
                     if (newStart < exEnd && newEnd > exStart)
                     {
-                        errorMessage = string.Format(CalendarManager.Translate("PCal_Archive_OverlapTimeErr"), inStr, outStr, existing.ClockInText, existing.ClockOutText);
+                        errorKey = "PCal_Archive_OverlapTimeErr";
+                        errorArgs = new object[] { inStr, outStr, existing.ClockInText, existing.ClockOutText };
                         return false;
                     }
                 }
@@ -310,13 +407,21 @@ namespace sqlite_web.Components.Pages.Admin
             ArchDayNoteInput = day.AdminNote ?? string.Empty;
         }
 
-        // ذخیره تغییرات دستی اعمال‌شده روی یک روز درون جدول سند قطعی
+        // ذخیره تغییرات دستی اعمال‌شده روی یک روز درون جدول سند قطعی همراه با به‌روزرسانی کسر غیبت
         protected async Task SaveArchiveDayEditAsync()
         {
             if (EditingArchiveDay == null || Overview?.ExistingArchive == null) return;
 
+            // استخراج سقف دقایق موظفی یک روز کاری برای محاسبه دقیق کسر مرخصی بدون حقوق
+            var settings = AdminState.CurrentSettings;
+            TimeSpan regStart = TimeSpan.TryParse(settings?.RegularStartTime ?? "07:00", out var s) ? s : TimeSpan.FromHours(7);
+            TimeSpan regEnd = TimeSpan.TryParse(settings?.RegularEndTime ?? "17:30", out var e) ? e : TimeSpan.FromHours(17).Add(TimeSpan.FromMinutes(30));
+            int expectedDayMins = Math.Max(0, (int)(regEnd - regStart).TotalMinutes);
+
+            // محاسبه مقادیر موظفی، اضافه‌کاری و کسر غیبت بر اساس وضعیت انتخاب‌شده روز
             int regMins = ArchDayStatusType == "Normal" ? ParseHHMM(ArchDayRegInput) : 0;
             int overMins = ArchDayStatusType == "Normal" ? ParseHHMM(ArchDayOverInput) : 0;
+            int absenceDed = (!EditingArchiveDay.IsHoliday && ArchDayStatusType == "UnpaidLeave") ? expectedDayMins : 0;
 
             EditingArchiveDay.DayStatusType = ArchDayStatusType;
             EditingArchiveDay.StatusName = ArchDayStatusType == "Normal" ? "ManualOverride" : ArchDayStatusType;
@@ -324,33 +429,56 @@ namespace sqlite_web.Components.Pages.Admin
             EditingArchiveDay.RawOvertimeMinutes = overMins;
             EditingArchiveDay.OvertimeMinutes = overMins;
             EditingArchiveDay.OvertimeApprovalStatus = overMins > 0 ? "Approved" : "None";
+            EditingArchiveDay.LateDeductionMinutes = 0;
+            EditingArchiveDay.AbsenceDeductionMinutes = absenceDed;
+            EditingArchiveDay.DeductionMinutes = absenceDed;
             EditingArchiveDay.RegularFormatted = $"{regMins / 60:00}:{regMins % 60:00}";
             EditingArchiveDay.RawOvertimeFormatted = $"{overMins / 60:00}:{overMins % 60:00}";
             EditingArchiveDay.OvertimeFormatted = $"{overMins / 60:00}:{overMins % 60:00}";
+            EditingArchiveDay.LatePenaltyFormatted = absenceDed > 0 ? $"{absenceDed / 60:00}:{absenceDed % 60:00}" : "-";
             EditingArchiveDay.TotalFormatted = $"{(regMins + overMins) / 60:00}:{(regMins + overMins) % 60:00}";
-            EditingArchiveDay.AdminNote = ArchDayNoteInput;
-
             EditingArchiveDay.AdminNote = ArchDayNoteInput;
             EditingArchiveDay.RecordedByAdminInfo = $"{AdminState.CurrentOnlineAdmin?.Username ?? "Admin"} ({DateTime.Now:HH:mm})";
             EditingArchiveDay = null;
 
+            // ذخیره در دیتابیس و نمایش اعلان شیشه‌ای ویرایش روز
             await FinancialSvc.UpdateArchivedDaysSnapshotAsync(Overview.ExistingArchive.Id, ArchivedDaysList, AdminState.CurrentOnlineAdmin?.Id);
             await ReloadArchiveOverviewAsync();
-            ShowAlert("alert-success", CalendarManager.Translate("PCal_Archive_DayEditedMsg"));
+
+            ShowSettlementToast("SettlementDayEdit", "PCal_Archive_DayEditedMsg", isError: false);
         }
 
-        // حذف یک تردد از ریز ترددهای روز قفل‌شده
+        // حذف یک تردد از ریز ترددهای روز قفل‌شده و بازمحاسبه ساعات روز
         protected async Task DeleteArchiveSubLogAsync(EmployeeFinancialService.ArchivedDaySnapshot day, int index)
         {
             if (Overview?.ExistingArchive == null || index < 0 || index >= day.Logs.Count) return;
+
+            // حذف تردد انتخاب‌شده و بازمحاسبه خودکار موظفی، اضافه‌کاری، دیرکرد و غیبت روز
             day.Logs.RemoveAt(index);
             RecalculateArchivedDayFromLogs(day);
             await FinancialSvc.UpdateArchivedDaysSnapshotAsync(Overview.ExistingArchive.Id, ArchivedDaysList, AdminState.CurrentOnlineAdmin?.Id);
             await ReloadArchiveOverviewAsync();
-            ShowAlert("alert-warning", CalendarManager.Translate("PCal_Archive_LogDeletedMsg"));
+
+            ShowSettlementToast("SettlementLogEdit", "PCal_Archive_LogDeletedMsg", isError: true);
         }
-        // بازگشت مستقیم به صفحه ماهنامه جامع همان کارمند
-        protected void GoBack() => NavManager.NavigateTo($"/admin/monthly-report/{EmployeeId}");
+        // بازگشت دقیق به صفحه مبدأ فراخوانی‌کننده یا هدایت به ماهنامه کارمند در صورت باز شدن مستقیم تب
+        protected async Task GoBack()
+        {
+            try
+            {
+                // بررسی وجود تاریخچه مرورگر جهت بازگشت دقیق به صفحه قبلی
+                int historyLen = await JSRuntime.InvokeAsync<int>("eval", "window.history.length");
+                if (historyLen > 1)
+                {
+                    await JSRuntime.InvokeVoidAsync("history.back");
+                    return;
+                }
+            }
+            catch { }
+
+            // مسیر جایگزین در صورت باز شدن مستقیم صفحه در تب جدید
+            NavManager.NavigateTo($"/admin/monthly-report/{EmployeeId}");
+        }
 
         // باز و بسته کردن کشوی نمایش ریز ترددهای هر روز
         protected void ToggleArchivedDayLogs(string formattedDate)
@@ -372,11 +500,100 @@ namespace sqlite_web.Components.Pages.Admin
             _ => statusName
         };
 
-        // نمایش پیام بازخورد در بالای صفحه
-        private void ShowAlert(string css, string msg)
+        // صدور اعلان شیشه‌ای چندزبانه برای عملیات صفحه سند قطعی کارکرد
+        private void ShowSettlementToast(string subCategory, string messageKey, object[]? args = null, bool isError = false)
         {
-            StatusBannerCss = css;
-            StatusBannerMessage = msg;
+            TriggerToast(
+                category: "Timesheet",
+                subCategory: subCategory,
+                messageKey: messageKey,
+                args: args,
+                isError: isError,
+                targetEmp: TargetEmployee
+            );
+        }
+
+        // قالب‌بندی دقایق با پشتیبانی از علامت منفی واقعی برای نمایش کسورات مازاد بر کارکرد
+        protected string FormatSignedMinutes(int totalMinutes)
+        {
+            if (totalMinutes < 0)
+            {
+                int abs = Math.Abs(totalMinutes);
+                return $"-{abs / 60:00}:{abs % 60:00}";
+            }
+            return $"{totalMinutes / 60:00}:{totalMinutes % 60:00}";
+        }
+
+        // محاسبه تفکیک‌شده موظفی، اضافه‌کاری، کسر دیرکرد و کسر غیبت با تهاتر آبشاری و بدون ریست شدن
+        protected (string NetRegular, string NetOvertime, string LateDed, string AbsenceDed, string RawOvertime) GetSettlementSummaryMetrics()
+        {
+            // استخراج سقف دقایق موظفی یک روز کاری از تنظیمات سرور
+            var settings = AdminState.CurrentSettings;
+            TimeSpan regStart = TimeSpan.TryParse(settings?.RegularStartTime ?? "07:00", out var s) ? s : TimeSpan.FromHours(7);
+            TimeSpan regEnd = TimeSpan.TryParse(settings?.RegularEndTime ?? "17:30", out var e) ? e : TimeSpan.FromHours(17).Add(TimeSpan.FromMinutes(30));
+            int expectedDayMins = Math.Max(0, (int)(regEnd - regStart).TotalMinutes);
+
+            // حالت اول: محاسبه زنده از روی روزهای سند قطعی صادرشده
+            if (ArchivedDaysList.Any())
+            {
+                int rawReg = ArchivedDaysList.Sum(d => d.RegularMinutes);
+                int rawOver = ArchivedDaysList.Sum(d => d.RawOvertimeMinutes > 0 ? d.RawOvertimeMinutes : d.OvertimeMinutes);
+                int approvedOver = ArchivedDaysList.Sum(d => d.OvertimeMinutes);
+
+                // محاسبه کسر دیرکرد و کسر غیبت (شامل مرخصی بدون حقوق و روزهای غیبت غیرتعطیل)
+                int lateDed = ArchivedDaysList.Sum(d => d.LateDeductionMinutes);
+                int absenceDed = ArchivedDaysList.Sum(d =>
+                    d.AbsenceDeductionMinutes > 0
+                        ? d.AbsenceDeductionMinutes
+                        : ((!d.IsHoliday && (d.StatusName == "Absent" || d.StatusName == "UnpaidLeave")) ? expectedDayMins : 0));
+
+                // سازگاری با اسنپ‌شات‌های قدیمی فاقد تفکیک کسورات
+                if (lateDed == 0 && absenceDed == 0)
+                {
+                    lateDed = ArchivedDaysList.Sum(d => d.DeductionMinutes);
+                }
+
+                // تهاتر آبشاری کسورات: ابتدا از اضافه‌کاری تاییدشده و باقیمانده از موظفی (حتی منفی) کسر می‌شود
+                int totalDed = lateDed + absenceDed;
+                int dedFromOver = Math.Min(approvedOver, totalDed);
+                int netOver = approvedOver - dedFromOver;
+                int netReg = rawReg - (totalDed - dedFromOver);
+
+                return (
+                    FormatSignedMinutes(netReg),
+                    FormatSignedMinutes(netOver),
+                    FormatSignedMinutes(lateDed),
+                    FormatSignedMinutes(absenceDed),
+                    FormatSignedMinutes(rawOver)
+                );
+            }
+
+            // حالت دوم: محاسبه از روی ماهنامه پیش‌نویس پیش از صدور سند قطعی
+            if (CurrentSheet != null)
+            {
+                int rawReg = CurrentSheet.Days.Sum(d => d.RegularMinutes);
+                int rawOver = CurrentSheet.Days.Sum(d => d.OvertimeMinutes);
+                int lateDed = CurrentSheet.Days.Sum(d => d.LatePenaltyDeductedMinutes);
+                int absenceDed = CurrentSheet.Days.Sum(d =>
+                    d.UnpaidAbsenceDeductedMinutes > 0
+                        ? d.UnpaidAbsenceDeductedMinutes
+                        : ((!d.IsHoliday && d.Status == PersonnelService.DailySheetStatus.Absent) ? expectedDayMins : 0));
+
+                int totalDed = lateDed + absenceDed;
+                int dedFromOver = Math.Min(rawOver, totalDed);
+                int netOver = rawOver - dedFromOver;
+                int netReg = rawReg - (totalDed - dedFromOver);
+
+                return (
+                    FormatSignedMinutes(netReg),
+                    FormatSignedMinutes(netOver),
+                    FormatSignedMinutes(lateDed),
+                    FormatSignedMinutes(absenceDed),
+                    FormatSignedMinutes(rawOver)
+                );
+            }
+
+            return ("00:00", "00:00", "00:00", "00:00", "00:00");
         }
 
         // تبدیل دقیق رشته ساعت به کل دقایق روز با اعتبارسنجی بازه مجاز
@@ -400,17 +617,27 @@ namespace sqlite_web.Components.Pages.Admin
         {
             return TryParseExactMinutes(txt, out int mins) ? mins : 0;
         }
-        // بازمحاسبه خودکار دقایق موظفی و اضافه‌کاری روز از روی ترددهای ثبت‌شده در سند قطعی
+
+        // بازمحاسبه خودکار دقایق موظفی، اضافه‌کاری، دیرکرد و غیبت روز از روی ترددهای سند قطعی بدون ریست شدن وضعیت
         private void RecalculateArchivedDayFromLogs(EmployeeFinancialService.ArchivedDaySnapshot day)
         {
             var settings = AdminState.CurrentSettings;
             TimeSpan regStart = TimeSpan.TryParse(settings?.RegularStartTime ?? "07:00", out var s) ? s : TimeSpan.FromHours(7);
             TimeSpan regEnd = TimeSpan.TryParse(settings?.RegularEndTime ?? "17:30", out var e) ? e : TimeSpan.FromHours(17).Add(TimeSpan.FromMinutes(30));
             bool isOvertimeEnabled = settings?.EnableOvertimeCalculation ?? true;
+            // استخراج فرجه مجاز تاخیر ورود روزانه از تنظیمات قوانین کاری سرور
+            int lateGrace = settings?.DeficitThresholdMinutes ?? 15;
+
+
+            int sStartMins = (int)regStart.TotalMinutes;
+            int sEndMins = (int)regEnd.TotalMinutes;
+            int expectedDayMins = Math.Max(0, sEndMins - sStartMins);
 
             double regMins = 0;
             double overMins = 0;
+            int firstClockInMins = int.MaxValue;
 
+            // پیمایش تمام ترددهای ثبت‌شده در این روز و تفکیک ساعات موظفی و اضافه‌کاری
             foreach (var lg in day.Logs)
             {
                 if (!TryParseExactMinutes(lg.ClockInText, out int cInMins) ||
@@ -420,8 +647,8 @@ namespace sqlite_web.Components.Pages.Admin
                     continue;
                 }
 
-                int sStartMins = (int)regStart.TotalMinutes;
-                int sEndMins = (int)regEnd.TotalMinutes;
+                if (cInMins < firstClockInMins)
+                    firstClockInMins = cInMins;
 
                 if (day.IsHoliday)
                 {
@@ -441,34 +668,61 @@ namespace sqlite_web.Components.Pages.Admin
                     overMins += cOutMins - Math.Max(cInMins, sEndMins);
             }
 
+            // محاسبه دیرکرد ورود و کسر غیبت بر اساس ترددهای باقیمانده روز
+            int lateDedMins = 0;
+            int absenceDedMins = 0;
+
+            if (!day.IsHoliday)
+            {
+                if (firstClockInMins != int.MaxValue)
+                {
+                    int lateDiff = firstClockInMins - sStartMins;
+                    if (lateDiff > lateGrace)
+                        lateDedMins = lateDiff;
+                }
+                else
+                {
+                    absenceDedMins = expectedDayMins;
+                }
+            }
+
             int finalReg = (int)Math.Round(regMins);
             int finalRawOver = isOvertimeEnabled ? (int)Math.Round(overMins) : 0;
+            int totalDayDed = lateDedMins + absenceDedMins;
 
+            // حفظ وضعیت تایید اضافه‌کاری در صورت تایید شدن قبلی
+            bool keepApproved = day.OvertimeApprovalStatus == "Approved" && finalRawOver > 0;
+            int effectiveApprovedOver = keepApproved ? finalRawOver : 0;
+
+            // به‌روزرسانی مقادیر عددی و متنی روز درون اسنپ‌شات سند قطعی
             day.DayStatusType = "Normal";
-            day.StatusName = day.Logs.Any() ? "Complete" : (day.IsHoliday ? "Holiday" : "Absent");
+            day.StatusName = day.Logs.Any()
+                ? (finalReg >= expectedDayMins ? "Complete" : "Incomplete")
+                : (day.IsHoliday ? "Holiday" : "Absent");
             day.RegularMinutes = finalReg;
             day.RawOvertimeMinutes = finalRawOver;
-            day.OvertimeMinutes = finalRawOver > 0 ? finalRawOver : 0;
-            day.OvertimeApprovalStatus = finalRawOver > 0 ? "Pending" : "None";
+            day.OvertimeMinutes = effectiveApprovedOver;
+            day.OvertimeApprovalStatus = finalRawOver > 0 ? (keepApproved ? "Approved" : "Pending") : "None";
+            day.LateDeductionMinutes = lateDedMins;
+            day.AbsenceDeductionMinutes = absenceDedMins;
+            day.DeductionMinutes = totalDayDed;
             day.RegularFormatted = $"{finalReg / 60:00}:{finalReg % 60:00}";
             day.RawOvertimeFormatted = $"{finalRawOver / 60:00}:{finalRawOver % 60:00}";
-            day.OvertimeFormatted = $"{day.OvertimeMinutes / 60:00}:{day.OvertimeMinutes % 60:00}";
-            day.TotalFormatted = $"{(finalReg + day.OvertimeMinutes) / 60:00}:{(finalReg + day.OvertimeMinutes) % 60:00}";
+            day.OvertimeFormatted = $"{effectiveApprovedOver / 60:00}:{effectiveApprovedOver % 60:00}";
+            day.LatePenaltyFormatted = totalDayDed > 0 ? $"{totalDayDed / 60:00}:{totalDayDed % 60:00}" : "-";
+            day.TotalFormatted = $"{(finalReg + effectiveApprovedOver) / 60:00}:{(finalReg + effectiveApprovedOver) % 60:00}";
         }
+
         // تولید و دانلود فایل اکسل رسمی و رنگ‌بندی‌شده از سند قطعی قفل‌شده ماهانه
         protected async Task ExportSettlementExcelAsync()
         {
-            // جلوگیری از اجرای عملیات در صورت بارگذاری نشدن کارمند یا خالی بودن جدول سند قطعی
             if (TargetEmployee == null || !ArchivedDaysList.Any()) return;
 
-            // تعیین جهت چیدمان فایل اکسل و عنوان دوره زمانی بر اساس تقویم رسمی شعبه کارمند
+            // استخراج ارقام خالص محاسبه‌شده و عنوان دوره زمانی سند
             bool isRtl = CurrentLanguage == "fa" || CurrentLanguage == "ar";
             string periodText = CalendarManager.GetDynamicMonthText(TargetYear, TargetMonth);
+            var metrics = GetSettlementSummaryMetrics();
 
-            // محاسبه مجموع دقایق موظفی، اضافه‌کاری تاییدشده، کسورات و روزهای کاری سند قفل‌شده
-            int totalRegMins = ArchivedDaysList.Sum(d => d.RegularMinutes);
-            int totalOverMins = ArchivedDaysList.Sum(d => d.OvertimeMinutes);
-            int totalDedMins = ArchivedDaysList.Sum(d => d.DeductionMinutes);
             int workedDays = ArchivedDaysList.Count(d => d.RegularMinutes > 0 || d.OvertimeMinutes > 0);
             int expectedDays = ArchivedDaysList.Count(d => !d.IsHoliday);
 
@@ -505,10 +759,10 @@ namespace sqlite_web.Components.Pages.Admin
                 empCode: TargetEmployee.PersonnelCode ?? "-",
                 branchPath: PersonnelSvc.FormatEmployeeCategoryPath(TargetEmployee),
                 periodText: periodText,
-                totalReg: $"{totalRegMins / 60:00}:{totalRegMins % 60:00}",
-                totalOver: $"{totalOverMins / 60:00}:{totalOverMins % 60:00}",
-                totalPenalty: $"{totalDedMins / 60:00}:{totalDedMins % 60:00}",
-                totalCombined: $"{(totalRegMins + totalOverMins) / 60:00}:{(totalRegMins + totalOverMins) % 60:00}",
+                totalReg: metrics.NetRegular,
+                totalOver: metrics.NetOvertime,
+                totalPenalty: $"{metrics.LateDed} / {metrics.AbsenceDed}",
+                totalCombined: metrics.NetRegular,
                 workedDaysText: $"{workedDays} / {expectedDays}",
                 isRtl: isRtl,
                 cal: CalendarManager,
@@ -542,6 +796,5 @@ namespace sqlite_web.Components.Pages.Admin
             }
             catch { }
         }
-
     }
 }
